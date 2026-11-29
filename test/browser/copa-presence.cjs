@@ -432,8 +432,15 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 				await page.clock.fastForward(15050);
 				const battleName = page.locator(`#room-${publicBattle} .copa-battle-nickname[data-copa-name=bob]`);
 				await page.waitForFunction(id => getComputedStyle(document.querySelector(
-					`#room-${id} .copa-battle-nickname[data-copa-name=bob]`)).color === 'rgb(243, 206, 119)', publicBattle);
-				assert.equal(await battleName.evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+					`#room-${id} .copa-battle-nickname[data-copa-name=bob]`)).color === 'rgb(140, 240, 189)', publicBattle);
+				assert.deepEqual(await battleName.evaluate(el => {
+					const style = getComputedStyle(el);
+					return [style.backgroundImage, style.backgroundColor, style.textShadow];
+				}), ['none', 'rgba(0, 0, 0, 0)', 'none']);
+				await page.evaluate(id => PS.receive('>' + id + '\n|c| Bob|Mensagem dourada'), publicBattle);
+				const chatName = page.locator(`#room-${publicBattle} [data-copa-chat-name][data-copa-name=bob]`).last();
+				await chatName.waitFor();
+				assert.equal(await chatName.evaluate(el => getComputedStyle(el).color), 'rgb(243, 206, 119)');
 				fixture.snapshot.nicknames = [{id:'bob',color:'mint',gold:false}];
 				await page.clock.fastForward(15050);
 				await page.waitForFunction(id => getComputedStyle(document.querySelector(

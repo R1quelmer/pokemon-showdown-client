@@ -388,14 +388,18 @@ function alignCopaProfilePair(frame: HTMLElement) {
 	if (!trainerRows || !partnerRows) return;
 	const battle = pair.classList.contains('copa-battle-pair');
 	const gap = battle || pair.classList.contains('copa-profile-sprites') ? 6 : 3;
-	let offset = -Infinity;
-	for (const a of trainerRows) {
-		for (const b of partnerRows) {
-			const dy = a.y - b.y;
-			if (Math.abs(dy) >= gap) continue;
-			offset = Math.max(offset, a.right - b.left + Math.sqrt(gap * gap - dy * dy));
+	const partnerOffset = (relativeScale: number) => {
+		let offset = -Infinity;
+		for (const a of trainerRows) {
+			for (const b of partnerRows) {
+				const dy = a.y - b.y * relativeScale;
+				if (Math.abs(dy) >= gap) continue;
+				offset = Math.max(offset, a.right - b.left * relativeScale + Math.sqrt(gap * gap - dy * dy));
+			}
 		}
-	}
+		return offset;
+	};
+	const offset = partnerOffset(1);
 	if (!Number.isFinite(offset)) return;
 	if (!battle) {
 		partner.style.marginLeft = `${Math.round(offset - trainer.offsetWidth)}px`;
@@ -405,11 +409,18 @@ function alignCopaProfilePair(frame: HTMLElement) {
 	const trainerWidth = parseFloat(trainer.style.width);
 	const partnerWidth = parseFloat(partner.style.width);
 	const width = Math.max(trainerWidth, offset + partnerWidth);
-	const height = Math.max(parseFloat(trainer.style.height), parseFloat(partner.style.height));
+	const trainerHeight = parseFloat(trainer.style.height);
+	const partnerHeight = parseFloat(partner.style.height);
+	const height = Math.max(trainerHeight, partnerHeight);
+	// Keep the existing battle zoom for the trainer when a partner is enlarged.
+	const baseScale = 1 / Number(partner.dataset.partnerScale || 1);
+	const baseOffset = baseScale === 1 ? offset : partnerOffset(baseScale);
+	const baseWidth = Math.max(trainerWidth, baseOffset + partnerWidth * baseScale);
+	const baseHeight = Math.max(trainerHeight, partnerHeight * baseScale);
 	pair.style.width = `${width}px`;
 	pair.style.height = `${height}px`;
 	partner.style.marginLeft = `${offset - trainerWidth}px`;
-	pair.style.transform = `translateX(-50%) scale(${Math.min(1, 100 / width, 80 / height)})`;
+	pair.style.transform = `translateX(-50%) scale(${Math.min(1, 100 / baseWidth, 80 / baseHeight)})`;
 	pair.closest('.trainersprite')?.classList.add('copa-has-battle-partner');
 }
 
@@ -417,7 +428,7 @@ type CopaSpriteCrop = [number, number, number, number, number, number, [number, 
 let copaProfileCrops: Promise<Record<string, CopaSpriteCrop>> | undefined;
 
 /** Use bounds precomputed from the PNGs, independent of CDN CORS headers. */
-function fitCopaProfileSprite(image: HTMLImageElement, size = 104) {
+function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale = 1) {
 	if (image.dataset.profileFit) return;
 	image.dataset.profileFit = 'true';
 	const path = new URL(image.src).pathname;
@@ -438,7 +449,8 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104) {
 			return;
 		}
 		const [width, height, left, right, top, bottom, rows] = crop;
-		const scale = size / Math.max(width, height);
+		const scale = size * partnerScale / Math.max(width, height);
+		if (partnerScale !== 1) frame.dataset.partnerScale = String(partnerScale);
 		frame.style.width = `${(right - left) * scale}px`;
 		frame.style.height = `${(bottom - top) * scale}px`;
 		image.style.width = `${width * scale}px`;
@@ -495,6 +507,8 @@ const COPA_ZA_PARTNER_ART = (
 ).split(' ');
 const COPA_ZA_NORMAL_PARTNER_ART = ['tatsugiricurlymega', 'zygardemega'];
 
+const COPA_PARTNER_SCALE: Partial<Record<string, number>> = { meowscarada: 1.18, zoroarkhisui: 1.22, blaziken: 1.18 };
+
 function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 	partner?: CopaPartner, profile?: boolean, size?: number, battle?: boolean, trainer?: string,
 }) {
@@ -510,6 +524,7 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 		local ? `assets/copa-rinha/partner-za/${species.id}${suffix}.png` :
 		`${Dex.resourcePrefix}sprites/gen5${suffix}/${species.spriteid}.png`;
 	const portraitSize = wanMetagross ? (profile ? 132 : 48) : size;
+	const partnerScale = COPA_PARTNER_SCALE[species.id] ?? 1;
 	return <span class="copa-partner-sprite" key={url}>
 		<img
 			key={url} src={url} alt={label} title={label} ref={element => {
@@ -535,7 +550,7 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 					}
 					image.parentElement?.classList.add('copa-partner-missing');
 				};
-				if (profile || portraitSize) fitCopaProfileSprite(image, portraitSize);
+				if (profile || portraitSize) fitCopaProfileSprite(image, portraitSize, partnerScale);
 			}}
 		/>
 		<small title="Sprite estático indisponível">{label}</small>
@@ -1238,7 +1253,10 @@ class CopaOnlinePanel extends PSRoomPanel {
 						return <li key={id}>
 							<CopaAvatarLink name={user.name} avatar={user.avatar} />
 							<div class="copa-online-player">
-								<button class="button" data-href={`copatrainer-${id}`} data-copa-name={id}>{user.name}</button>
+								<button
+									class="button" data-href={`copatrainer-${id}`} data-copa-name={id}
+									style={{ color: BattleLog.usernameColor(id) }}
+								>{user.name}</button>
 								<small>
 									{user.statusType === 'idle' ? 'Ausente' : user.statusType === 'busy' ? 'Ocupado' : 'Online'}
 									{user.inBattle ? ' · Em batalha' : ''}
@@ -1313,7 +1331,9 @@ class CopaMembersPanel extends PSRoomPanel {
 								<CopaAvatarLink name={member.name} avatar={member.avatar} />}
 							</div>
 							<div class="copa-online-player">
-								<a href={`copatrainer-${id}`} data-copa-name={id}>{member.name}</a> {}
+								<a
+									href={`copatrainer-${id}`} data-copa-name={id} style={{ color: BattleLog.usernameColor(id) }}
+								>{member.name}</a> {}
 								<button
 									class="button small" aria-label={`Interagir com ${member.name}`} onClick={ev => {
 										ev.stopPropagation();

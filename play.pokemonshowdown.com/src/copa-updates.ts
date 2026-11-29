@@ -1,5 +1,7 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-29', text: 'Os nicknames ganharam cores mais limpas. O dourado continua no perfil e no chat.' },
+	{ date: '2026-11-29', text: 'Meowscarada, Zoroark de Hisui e Blaziken aparecem maiores como parceiros.' },
 	{ date: '2026-11-29', text: 'O painel administrativo usa uma chave para gerenciar contas e perfis competitivos.' },
 	{ date: '2026-11-29', text: 'A administração pode excluir contas com conferência e confirmação pelo nickname.' },
 	{ date: '2026-11-29', text: 'A administração pode alterar nicknames e usar o caractere _ nos nomes da Copa.' },

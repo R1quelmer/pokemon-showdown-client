@@ -126,11 +126,8 @@ export const CopaRinhaPresence = new class {
 		const rules: string[] = [];
 		this.snapshot?.nicknames?.forEach(({ color, gold }, id) => {
 			const name = `[data-copa-name="${id}"]`;
-			if (color) rules.push(`html.copa-rinha ${name}{color:${color}!important;background-color:#101d30;border-radius:2px}`);
-			if (gold) rules.push(
-				`html.copa-rinha :is(#room-lobby,[id^="room-battle-"]) ${name}` +
-				'{color:#f3ce77!important;background-color:#101d30;border-radius:2px}'
-			);
+			if (color) rules.push(`html.copa-rinha ${name}{color:${color}!important}`);
+			if (gold) rules.push(`html.copa-rinha ${name}[data-copa-chat-name]{color:#f3ce77!important}`);
 		});
 		const css = rules.join('\n');
 		if (!this.nicknameStyles && css) {
