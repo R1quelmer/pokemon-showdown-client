@@ -42,8 +42,14 @@ const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
     }
     if(action==='admin') {
      if(route.request().headers().authorization!=='Bearer fixture-admin-only-key')return reply(403,{error:'Acesso administrativo negado.'});
-     if(data.action==='reserve'){for(const name of data.names)accounts.set(normalize(name),{name,password:null});return reply(200,{success:true});}
-     return reply(200,{accounts:[...accounts.values()].map(account=>({name:account.name,registered:!!account.password,disabled:false,sessions:0}))});
+     if(data.action==='get-trainer')return reply(200,{profile:{
+      name:data.name,region:'Kanto',dreamTeam:Array(6).fill(null),badges:['Kanto'],achievements:['Finalista'],titles:['Treinador'],
+     }});
+     if(data.action==='trainer-species')return reply(200,{species:[]});
+     assert.equal(data.action,'list');
+     return reply(200,{accounts:[...accounts].map(([id,account])=>({
+      id,name:account.name,registered:!!account.password,disabled:false,sessions:0,
+     }))});
     }
     if (!session || session.expires<=now) return reply(401,{error:'Sessão inválida ou expirada.'});
     if (action==='logout') { sessions.delete(token); return reply(200,{success:true}); }
@@ -130,14 +136,30 @@ const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
   assert(!wire.some(message=>message.includes(password)), 'password never enters Showdown wire');
   for(const token of sessions.keys())assert(!wire.some(message=>message.includes(token)),'session token never enters Showdown wire');
   await expired.page.goto(origin+'/copa-admin.html');
-  const executeAdmin = expired.page.getByRole('button',{name:'Executar',exact:true});
-  await expired.page.locator('#admin-key').fill('wrong-admin-key');await executeAdmin.click();
-  await expired.page.getByText('Acesso administrativo negado.',{exact:true}).waitFor();
-  await expired.page.locator('#admin-key').fill('fixture-admin-only-key');
-  await executeAdmin.click();await expired.page.locator('#admin-result').filter({hasText:'Account QA'}).waitFor();
-  await expired.page.locator('#action').selectOption('reserve');await expired.page.locator('#names').fill('Participant One\nParticipant Two');
-  await executeAdmin.click();await expired.page.getByText('Operação concluída.',{exact:true}).waitFor();
-  assert(accounts.has('participantone') && accounts.has('participanttwo'));
+  const adminPage=expired.page;
+  const adminKey=adminPage.getByLabel('Chave administrativa',{exact:true});
+  assert.equal(await adminKey.count(),1);
+  assert.equal(await adminPage.locator('#admin-form, #names, #action').count(),0);
+  await adminPage.getByRole('heading',{name:'Gerenciamento de contas'}).waitFor();
+  const loadAccounts=adminPage.getByRole('button',{name:'Carregar contas para alteração'});
+  const loadCompetitive=adminPage.getByRole('button',{name:'Carregar contas cadastradas'});
+  await adminKey.fill('wrong-admin-key');
+  await loadAccounts.click();
+  await adminPage.locator('#nickname-status').getByText('Acesso administrativo negado.',{exact:true}).waitFor();
+  await loadCompetitive.click();
+  await adminPage.locator('#competitive-status').getByText('Acesso administrativo negado.',{exact:true}).waitFor();
+  await adminKey.fill('fixture-admin-only-key');
+  await loadAccounts.click();
+  await adminPage.getByLabel('Conta atual').selectOption('accountqa');
+  await loadCompetitive.click();
+  await adminPage.locator('#competitive-user').selectOption('Account QA');
+  await adminPage.getByRole('button',{name:'Abrir perfil'}).click();
+  await adminPage.getByRole('heading',{name:'Account QA'}).waitFor();
+  assert.equal(await adminPage.getByLabel('Região de origem').inputValue(),'Kanto');
+  await adminPage.getByRole('group',{name:'Hall da Fama'}).waitFor();
+  await adminPage.getByRole('group',{name:'Insígnias'}).waitFor();
+  assert.equal(await adminPage.getByLabel('Conquistas, uma por linha').inputValue(),'Finalista');
+  assert.equal(await adminPage.getByLabel('Títulos, um por linha').inputValue(),'Treinador');
   assert(!(await expired.page.evaluate(()=>JSON.stringify(localStorage))).includes('fixture-admin-only-key'));
   assert.deepEqual(errors,[]);
   console.log('Native account UI: registration/login, wrong password/collision, logo, reload, two tabs dedup, browser close/reopen, persisted session vs presence and logout/revocation passed');

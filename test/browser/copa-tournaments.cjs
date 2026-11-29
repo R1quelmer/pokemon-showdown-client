@@ -348,7 +348,7 @@ async function main() {
 		await page.getByRole('button', { name: 'Carregar contas para alteração' }).click();
 		await page.getByLabel('Conta atual').selectOption('aurora');
 		await page.getByLabel('Novo nickname').fill('Nova_Aurora');
-		await page.getByRole('button', { name: 'Conferir disponibilidade' }).click();
+		await page.getByRole('button', { name: 'Alterar nickname' }).click();
 		await page.getByText('Novo: Nova_Aurora (novaaurora)', { exact: false }).waitFor();
 		assert(JSON.parse(objects.get(registryKey)).accounts.aurora);
 		await page.getByRole('button', { name: 'Confirmar alteração' }).click();

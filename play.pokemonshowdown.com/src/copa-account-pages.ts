@@ -2,8 +2,6 @@
 /* eslint-disable no-restricted-syntax */
 /** Standalone account pages intentionally do not load the battle/chat client. */
 const copaAccountEndpoint = 'https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/';
-const copaAccountStatus = document.getElementById('admin-status')!;
-const copaAdminForm = document.getElementById('admin-form') as HTMLFormElement | null;
 const copaRecoverForm = document.getElementById('recover-form') as HTMLFormElement | null;
 const copaInput = (id: string) => document.getElementById(id) as HTMLInputElement;
 async function copaAccountRequest(action: string, body: object, adminKey?: string) {
@@ -15,49 +13,10 @@ async function copaAccountRequest(action: string, body: object, adminKey?: strin
 		throw new Error(value.error || 'Não foi possível concluir a solicitação.');
 	return value;
 }
-if (copaAdminForm) {
-	copaAdminForm.onsubmit = event => {
-		event.preventDefault();
-		const action = copaInput('action').value;
-		const button = copaAdminForm.querySelector('button')!;
-		button.disabled = true;
-		const result = document.getElementById('admin-result')!;
-		result.textContent = '';
-		copaAccountStatus.textContent = 'Processando…';
-		void copaAccountRequest('admin', {
-			action,
-			names: copaInput('names').value.split(/[\n,]/).map(name => name.trim()).filter(Boolean),
-		}, copaInput('admin-key').value).then(value => {
-			if (value.migrationPreview) {
-				const { original, duplicate, destination } = value.migrationPreview;
-				const records = [original, duplicate].map(record => [
-					`${record.expectedName} (${record.id})`,
-					`Registro encontrado: ${record.name || 'ausente'}`,
-					`Conta registrada com o nome esperado: ${record.matches ? 'sim' : 'não'}`,
-					`Cadastro: ${record.registeredAt || 'indisponível'}${record.registrationDateRetroactive ? ' (retroativo)' : ''}`,
-					`Estado: ${record.disabled ? 'desativado' : 'ativo, se presente'}`,
-					`Sessões válidas: ${record.sessions} · Insígnias: ${record.badges} · Batalhas: ${record.battles}`,
-					`Foto de torneio: ${record.hasTournamentPhoto ? 'sim' : 'não'}`,
-				].join('\n'));
-				result.textContent = [...records, `Destino: ${destination}\nConfira a titularidade antes de autorizar a migração.`]
-					.join('\n\n');
-				copaAccountStatus.textContent = 'Consulta concluída. Apenas leitura.';
-				return;
-			}
-			result.textContent = value.recovery ?
-				`Código de recuperação (uso único): ${value.recovery}` :
-				value.accounts ? value.accounts.map((account: {
-					name: string,
-					registered: boolean,
-					disabled: boolean,
-					sessions: number,
-					badges?: string[],
-				}) => `${account.name} · ${account.registered ? 'registrado' : 'reservado'} · ` +
-					`${account.disabled ? 'desativado' : 'ativo'} · ${account.sessions} sessões válidas` +
-					(account.badges?.length ? ` · Insígnias: ${account.badges.join(', ')}` : '')).join('\n') : 'Operação concluída.';
-			copaAccountStatus.textContent = 'Concluído.';
-		}).catch(error => { copaAccountStatus.textContent = error.message; }).then(() => { button.disabled = false; });
-	};
+async function copaAdminRequest(body: object) {
+	const key = copaInput('admin-key').value;
+	if (!key) throw new Error('Informe a chave administrativa.');
+	return copaAccountRequest('admin', body, key);
 }
 function setupNicknameEditor(form: HTMLFormElement) {
 	const source = form.elements.namedItem('source') as HTMLSelectElement;
@@ -81,11 +40,6 @@ function setupNicknameEditor(form: HTMLFormElement) {
 		deleteReview.hidden = true;
 		preview.textContent = '';
 	};
-	const request = async (body: object) => {
-		const key = copaInput('admin-key').value;
-		if (!key) throw new Error('Informe a chave administrativa.');
-		return copaAccountRequest('admin', body, key);
-	};
 	const run = async (work: () => Promise<void>) => {
 		const fields = [load, submit, confirm, source, nickname, deletePreview, deleteName, deleteConfirm];
 		for (const field of fields) field.disabled = true;
@@ -104,7 +58,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 	load.onclick = () => {
 		clear();
 		void run(async () => {
-			const { accounts } = await request({ action: 'list' });
+			const { accounts } = await copaAdminRequest({ action: 'list' });
 			source.replaceChildren(new Option('Selecione uma conta', ''));
 			for (const account of accounts) {
 				if (account.registered) source.add(new Option(account.name, account.id));
@@ -117,7 +71,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 		clear();
 		void run(async () => {
 			const values = { source: source.value, nickname: nickname.value };
-			const result = await request({ action: 'preview-nickname', ...values });
+			const result = await copaAdminRequest({ action: 'preview-nickname', ...values });
 			pending = { ...values, confirmation: result.confirmation };
 			const history = (result.history as { at: string, from: string, to: string }[]).map(
 				entry => `${entry.at} · ${entry.from} → ${entry.to}`
@@ -135,7 +89,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 		if (!pending) return;
 		const values = pending;
 		void run(async () => {
-			const result = await request({ action: 'change-nickname', ...values });
+			const result = await copaAdminRequest({ action: 'change-nickname', ...values });
 			clear();
 			const selected = source.selectedOptions[0];
 			selected.text = result.nickname;
@@ -151,7 +105,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 			return;
 		}
 		void run(async () => {
-			const result = await request({ action: 'preview-delete-account', source: source.value });
+			const result = await copaAdminRequest({ action: 'preview-delete-account', source: source.value });
 			preview.textContent = [
 				`Conta: ${result.current} (${result.id})`,
 				`Cadastro: ${result.registeredAt || 'indisponível'}`,
@@ -180,7 +134,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 			return;
 		}
 		void run(async () => {
-			await request({ action: 'delete-account', source: id, nickname: typed, confirmation });
+			await copaAdminRequest({ action: 'delete-account', source: id, nickname: typed, confirmation });
 			clear();
 			source.selectedOptions[0]?.remove();
 			source.value = '';
@@ -320,11 +274,6 @@ if (competitiveLookup) {
 	});
 	let loaded = '';
 	const field = (name: string) => editor.elements.namedItem(name) as HTMLTextAreaElement;
-	const admin = async (body: object) => {
-		const key = copaInput('admin-key').value;
-		if (!key) throw new Error('Informe a chave administrativa.');
-		return copaAccountRequest('admin', body, key);
-	};
 	const run = async (buttons: HTMLButtonElement[], work: () => Promise<void>) => {
 		buttons.forEach(button => { button.disabled = true; });
 		competitiveStatus.textContent = 'Processando…';
@@ -347,7 +296,7 @@ if (competitiveLookup) {
 	loadAccounts.onclick = () => {
 		hideEditor();
 		void run(buttons, async () => {
-			const { accounts } = await admin({ action: 'list' }) as {
+			const { accounts } = await copaAdminRequest({ action: 'list' }) as {
 				accounts: { registered: boolean, name: string }[],
 			};
 			user.replaceChildren(new Option('Selecione uma conta', ''));
@@ -361,10 +310,10 @@ if (competitiveLookup) {
 		const name = user.value;
 		hideEditor();
 		void run(buttons, async () => {
-			const { profile } = await admin({ action: 'get-trainer', name }) as { profile: CopaAdminTrainerProfile };
+			const { profile } = await copaAdminRequest({ action: 'get-trainer', name }) as { profile: CopaAdminTrainerProfile };
 			if (!catalog.length) {
 				const [result, crops] = await Promise.all([
-					admin({ action: 'trainer-species' }) as Promise<{ species: SpeciesChoice[] }>,
+					copaAdminRequest({ action: 'trainer-species' }) as Promise<{ species: SpeciesChoice[] }>,
 					fetch('assets/copa-rinha/profile-crops.json').then(response => response.json()).catch(() => ({})),
 				]);
 				if (!catalog.length) catalog = result.species;
@@ -409,7 +358,7 @@ if (competitiveLookup) {
 			achievements: lines('achievements'),
 			titles: lines('titles'),
 		};
-		void run(buttons, async () => { await admin({ action: 'save-trainer', name: loaded, profile }); });
+		void run(buttons, async () => { await copaAdminRequest({ action: 'save-trainer', name: loaded, profile }); });
 	};
 }
 if (copaRecoverForm)
@@ -422,7 +371,7 @@ if (copaRecoverForm)
 		}).then(value => {
 			localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify(value));
 			location.href = '/copa-rinha.html';
-		}).catch(error => { copaAccountStatus.textContent = error.message; }).then(() => {
+		}).catch(error => { document.getElementById('admin-status')!.textContent = error.message; }).then(() => {
 			copaInput('new-password').value = '';
 			copaInput('recovery').value = '';
 			button.disabled = false;
