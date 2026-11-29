@@ -1,0 +1,191 @@
+.copa-tournament {
+	--surface: #0b1728;
+	--line: #263c57;
+	--accent: #46d5ff;
+	min-height: 100%;
+	color: #edf6ff;
+	background: #08111e;
+	font: 14px/1.5 Inter, system-ui, sans-serif;
+}
+.copa-tournament-inner {
+	max-width: 1120px;
+	margin: auto;
+	padding: clamp(14px, 2.4vw, 34px);
+}
+.copa-tournament h1, .copa-tournament h2, .copa-tournament h3, .copa-tournament h4 {
+	color: #edf6ff;
+	line-height: 1.12;
+	margin: 0;
+}
+.copa-tournament p { margin: 5px 0 0; color: #a8bfd4; }
+.copa-tournament-header {
+	display: flex;
+	align-items: center;
+	gap: clamp(12px, 3vw, 32px);
+	padding: 0 0 22px;
+	border-bottom: 1px solid var(--line);
+	margin-bottom: 18px;
+}
+.copa-tournament-header img { width: clamp(80px, 16vw, 146px); height: auto; }
+.copa-tournament-header h1 { font-size: clamp(30px, 5vw, 55px); letter-spacing: -.045em; }
+.copa-tournament-event { margin: 25px 0 14px; }
+.copa-tournament-event h2 { font-size: clamp(22px, 3vw, 35px); letter-spacing: -.035em; }
+.copa-tournament-toolbar { display: flex; flex-wrap: wrap; gap: 7px; align-items: end; margin: 10px 0; }
+.copa-tournament button {
+	color: #d8eafb;
+	border: 1px solid var(--line);
+	background: #102138;
+	border-radius: 6px;
+	padding: 7px 11px;
+	font: inherit;
+	cursor: pointer;
+}
+.copa-tournament button:disabled { opacity: .5; cursor: default; }
+.copa-tournament button[aria-pressed="true"], .copa-tournament button[type="submit"] {
+	color: #06131f;
+	background: var(--accent);
+	border-color: var(--accent);
+	font-weight: 750;
+}
+.copa-tournament :focus-visible { outline: 2px solid #85e7ff; outline-offset: 2px; }
+.copa-tournament-stage { margin: 22px 0 12px; }
+.copa-tournament-stage h3 { color: var(--accent); font-size: clamp(21px, 3vw, 29px); }
+.copa-tournament-direct-labels {
+	display: grid;
+	grid-template-columns: 3.2em 1fr 3.2em;
+	text-align: center;
+	font-weight: 700;
+	color: var(--accent);
+}
+.copa-tournament-direct > div {
+	display: grid;
+	grid-template-columns: 3.2em minmax(0, 1fr) 2.5em 1em 2.5em minmax(0, 1fr) 3.2em;
+	gap: 4px;
+	align-items: stretch;
+	margin: 5px 0;
+}
+.copa-tournament-direct > div > :is(strong, span:not(.copa-tournament-player)) {
+	display: grid;
+	place-items: center;
+	font-variant-numeric: tabular-nums;
+}
+.copa-tournament-direct > div > :is(strong, span:first-child, span:last-child) {
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+}
+.copa-tournament-direct .copa-tournament-player { font-size: clamp(12px, 1.5vw, 20px); }
+.copa-tournament-direct .completed > strong { color: var(--accent); border-color: #2c7c94; }
+.copa-tournament-player {
+	display: grid;
+	grid-template-columns: min(35%, 144px) minmax(0, 1fr);
+	align-items: center;
+	min-height: 44px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: #101d30;
+	color: #edf6ff;
+	text-align: center;
+	font-weight: 750;
+	text-decoration: none;
+}
+.copa-tournament-player:not(:has(img)) { grid-template-columns: minmax(0, 1fr); }
+.copa-tournament-player > span { overflow-wrap: anywhere; padding: 3px; }
+.copa-tournament-player.vacant { color: #93abc3; font-weight: 500; }
+.copa-tournament-player.won { border-color: var(--accent); box-shadow: inset 0 0 0 1px #46d5ff25; }
+.copa-tournament-direct > div > .copa-tournament-player:nth-child(6):has(img) { grid-template-columns: minmax(0, 1fr) min(35%, 144px); }
+.copa-tournament-direct > div > .copa-tournament-player:nth-child(6) img { order: 1; }
+.copa-tournament-photo { display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover; background: #15314c; }
+.copa-tournament-photo.fallback { object-fit: contain; background: radial-gradient(ellipse at bottom, #285782, #11223b 75%); }
+.copa-tournament-standings { margin: 26px 0 0; }
+.copa-tournament-standings table { width: 100%; margin-top: 8px; border-collapse: collapse; text-align: center; }
+.copa-tournament-standings :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.copa-tournament-standings .copa-tournament-player {
+	grid-template-columns: clamp(32px, 14%, 64px) minmax(0, 1fr);
+	width: min(100%, 320px);
+	margin: auto;
+	min-height: 24px;
+	background: transparent;
+	border: 0;
+}
+.copa-tournament-standings .copa-tournament-photo { border-radius: 4px; }
+.copa-tournament-standings tr.qualified { background: #0d2c3e; }
+.copa-tournament-standings tr.qualified td:last-child { color: var(--accent); }
+.copa-tournament-bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 2vw, 26px); }
+.copa-tournament-bracket section { display: flex; flex-direction: column; min-width: 0; }
+.copa-tournament-bracket section > div { display: grid; grid-auto-rows: 1fr; align-items: center; flex: 1; gap: 10px; }
+.copa-tournament-bracket h4 { color: var(--accent); margin-bottom: 12px; }
+.copa-tournament-bracket article { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 5px; background: var(--surface); }
+.copa-tournament-bracket article.completed { border-color: #2c7c94; }
+.copa-tournament-bracket article > div { display: grid; grid-template-columns: minmax(0, 1fr) 2em; align-items: center; gap: 3px; text-align: center; }
+.copa-tournament-bracket article > div + div { margin-top: 4px; }
+.copa-tournament-bracket section:not(:last-child) article::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 100%;
+	width: clamp(8px, 2vw, 26px);
+	border-top: 1px solid #3e6d88;
+}
+.copa-tournament-champion { max-width: 250px; margin: 22px auto 0; text-align: center; }
+.copa-tournament-champion h4 { margin-bottom: 7px; color: #fbd577; }
+.copa-tournament-admin { margin: 12px 0; }
+.copa-tournament-admin summary { cursor: pointer; color: #a8bfd4; }
+.copa-tournament-editor { padding: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.copa-tournament-editor fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.copa-tournament-editor h4 { margin: 18px 0 10px; color: var(--accent); font-size: 17px; }
+.copa-tournament-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 9px 0; }
+.copa-tournament label { display: grid; gap: 3px; color: #c1d6e9; }
+.copa-tournament :is(input:not([type=checkbox]), select) {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	color: #edf6ff;
+	color-scheme: dark;
+	background: #071321;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	padding: 5px 7px;
+	font: inherit;
+}
+.copa-tournament-editor .copa-tournament-match-editor, .copa-tournament-seed {
+	padding: 7px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	min-width: 0;
+}
+.copa-tournament-match-editor legend { padding: 0 4px; color: #a8bfd4; }
+.copa-tournament-match-editor > div { display: grid; grid-template-columns: minmax(0, 1fr) 4em 4em; gap: 4px; margin: 3px 0 6px; }
+.copa-tournament-match-editor > div:not(:has(> label:nth-child(3))) { grid-template-columns: minmax(0, 1fr) 4em; }
+.copa-tournament-save {
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	background: var(--surface);
+	border-top: 1px solid var(--line);
+	padding: 7px 0;
+	margin-bottom: 0;
+}
+.copa-tournament-seed label:has(input[type=checkbox]) { display: block; }
+.copa-tournament-photo-editor { margin-bottom: 10px; }
+.copa-tournament-photo-editor .copa-tournament-photo, .copa-trainer-photo .copa-tournament-photo {
+	max-width: 320px;
+	border-radius: 7px;
+}
+.copa-trainer-photo { padding: 10px 18px; }
+@media (max-width: 650px) {
+	.copa-tournament-direct > div {
+		grid-template-columns: 2.1em minmax(0, 1fr) 1.45em .7em 1.45em minmax(0, 1fr) 2.1em;
+		gap: 2px;
+	}
+	.copa-tournament-direct-labels { grid-template-columns: 2.1em 1fr 2.1em; font-size: 12px; }
+	.copa-tournament-direct .copa-tournament-player, .copa-tournament-direct > div > .copa-tournament-player:nth-child(6):has(img) {
+		grid-template-columns: minmax(0, 1fr);
+		font-size: 12px;
+	}
+	.copa-tournament-direct > div > .copa-tournament-player:nth-child(6) img { order: 0; }
+	.copa-tournament-fields, .copa-tournament-bracket { grid-template-columns: minmax(0, 1fr); }
+	.copa-tournament-bracket section:not(:last-child) article::after { display: none; }
+	.copa-tournament-bracket .copa-tournament-photo { max-width: 115px; }
+}

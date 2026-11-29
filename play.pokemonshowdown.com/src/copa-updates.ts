@@ -1,5 +1,7 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-29', text: 'O botão Avatar coloca o cursor no fim do comando no Lobby, pronto para digitar.' },
+	{ date: '2026-11-29', text: 'A central Torneios reúne as duas etapas. Adicione sua foto no editor do perfil.' },
 	{ date: '2026-11-26', text: 'Oguri Cap chegou ao catálogo de avatares da Copa Rinha.' },
 	{ date: '2026-11-26', text: 'Escolha a cor do nickname pela roda de cores ou pelo código HEX, com prévia ao vivo.' },
 	{ date: '2026-11-26', text: 'Escolha a cor do nickname. Complete as dez insígnias para desbloquear o visual dourado.' },

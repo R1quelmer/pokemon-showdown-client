@@ -2570,6 +2570,7 @@ export const PS = new class extends PSModel {
 	 */
 	calculateLeftPanelWidth() {
 		if (this.prefs.onepanel === 'vertical') return null;
+		if (Config.copaRinhaLocalNames && this.getPanel().id === 'copatorneios') return 0;
 		if (!this.prefs.onepanel && document.documentElement.clientWidth < 700) return null;
 		if (!this.prefs.onepanel && document.documentElement.clientHeight < 430) return null;
 		// If we don't have both a left room and a right room, obviously

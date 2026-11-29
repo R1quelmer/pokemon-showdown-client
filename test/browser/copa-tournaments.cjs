@@ -1,0 +1,288 @@
+// Real Copa HTTP handlers and AWS SDK against an isolated, conditional S3 fixture.
+const assert = require('node:assert/strict');
+const { createHash, randomBytes } = require('node:crypto');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '../../play.pokemonshowdown.com');
+const serverRoot = process.env.COPA_SERVER_PATH || path.resolve(root, '../../pokemon-showdown');
+const screenshots = process.env.COPA_TOURNAMENT_SCREENSHOTS || '/tmp/copa-tournament-qa';
+const admin = randomBytes(32).toString('base64url');
+const session = randomBytes(32).toString('base64url');
+const names = [
+	'Aurora', 'Nereu', 'Luna', 'Vega', 'Celeste', 'Orion', 'Lirio', 'Atlas', 'Marea', 'Cael',
+	'Iris', 'Dante', 'Nina', 'Sol', 'Aria', 'Zen', 'Leona', 'Noah', 'Mira', 'Kai',
+];
+const ids = names.map(name => name.toLowerCase());
+const colors = ['#73e3fc', '#fbd577', '#8cf0bd', '#ffaacf', '#d0baff'];
+const registry = {
+	version: 1, grants: {}, recoveries: {},
+	accounts: Object.fromEntries(names.map((name, index) => [ids[index], {
+		name, password: 'fixture', registeredAt: '2026-11-24T03:00:00.000Z', nicknameColor: colors[index % 5],
+	}])),
+	sessions: {
+		[createHash('sha256').update(session).digest('hex')]: { id: ids[0], expires: Date.now() + 3600000 },
+	},
+};
+const objects = new Map();
+const reads = new Map();
+const hash = bytes => '"' + createHash('sha256').update(bytes).digest('hex') + '"';
+const registryKey = '/fixture/copa-accounts/v1/registry.json';
+const catalogKey = '/fixture/copa-tournaments/v1/catalog.json';
+objects.set(registryKey, Buffer.from(JSON.stringify(registry)));
+const direct = Array.from({ length: 10 }, (_, index) => ({
+	players: index === 9 ? ['', ''] : ids.slice(index * 2, index * 2 + 2),
+	score: index < 8 ? [3, 1] : [null, null],
+	balance: index < 8 ? [8 - index, index - 8] : [null, null],
+	winner: index < 8 ? ids[index * 2] : '',
+}));
+const emptyMatch = () => ({ players: ['', ''], score: [null, null], winner: '' });
+const draft = {
+	id: '', revision: '', name: 'Copa Rinha II', season: 'Segunda temporada',
+	startsAt: '2026-12-05T23:00:00.000Z', status: 'active', direct,
+	qualified: ids.filter((id, index) => index < 16 && index % 2 === 0),
+	tieOrder: [], tiebreak: '', bracket: Array.from({ length: 7 }, emptyMatch),
+};
+
+function listen(server) {
+	return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`)));
+}
+
+async function main() {
+	const s3 = http.createServer(async (req, res) => {
+		const key = new URL(req.url, 'http://localhost').pathname;
+		const old = objects.get(key);
+		assert.match(req.headers.authorization, /^AWS4-HMAC-SHA256 /);
+		if (req.method === 'GET') {
+			reads.set(key, (reads.get(key) || 0) + 1);
+			return old ? res.writeHead(200, { ETag: hash(old), 'Content-Length': old.length }).end(old) :
+				res.writeHead(404, { 'Content-Type': 'application/xml' }).end('<Error><Code>NoSuchKey</Code></Error>');
+		}
+		if (req.method === 'DELETE') {
+			objects.delete(key);
+			return res.writeHead(204).end();
+		}
+		assert.equal(req.method, 'PUT');
+		const chunks = [];
+		for await (const chunk of req) chunks.push(chunk);
+		const current = objects.get(key);
+		if (req.headers['if-none-match'] === '*' && current ||
+			req.headers['if-match'] && (!current || req.headers['if-match'] !== hash(current))) {
+			return res.writeHead(412).end();
+		}
+		objects.set(key, Buffer.concat(chunks));
+		res.writeHead(200).end();
+	});
+	let browser, web;
+	try {
+		Object.assign(process.env, {
+			R2_ENDPOINT: await listen(s3), R2_BUCKET: 'fixture',
+			R2_ACCESS_KEY_ID: 'fixture', R2_SECRET_ACCESS_KEY: 'fixture', COPA_RINHA_ADMIN_KEY: admin,
+		});
+		delete process.env.RENDER;
+		global.Config = { copaRinhaSingleFormat: true };
+		const accountModule = path.join(serverRoot, 'dist/server/copa-accounts.js');
+		web = http.createServer(async (req, res) => {
+			// Reload both modules when testing a new service instance, retaining the S3 fixture.
+			if (require(accountModule).handleAccountRequest(req, res)) return;
+			const file = path.resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
+			if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
+			try {
+				const contentTypes = {
+					'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
+					'.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2',
+				};
+				const assets = await fs.readFile(file);
+				res.writeHead(200, { 'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream' }).end(assets);
+			} catch {
+				res.writeHead(404).end();
+			}
+		});
+		const origin = await listen(web);
+		const apiPath = '/copa-rinha/accounts/';
+		const post = (action, payload, token) => fetch(origin + apiPath + action, {
+			method: 'POST', headers: {
+				Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
+			}, body: JSON.stringify(payload),
+		});
+		const get = name => fetch(origin + apiPath + name, { headers: { Origin: origin } });
+		const save = entry => post('admin', { action: 'save-tournament', tournament: entry }, admin);
+		assert.equal((await post('admin', { action: 'save-tournament', tournament: draft, name: 'Aurora' })).status, 403);
+		assert.equal((await post('admin', { action: 'save-tournament', tournament: draft }, session)).status, 403);
+		assert.equal((await post('photo', { photo: null }, admin)).status, 401);
+		assert.equal((await post('photo', { photo: 'data:image/jpeg;base64,dGVzdA==' }, session)).status, 400);
+		const invalid = structuredClone(draft);
+		invalid.direct[9].players[0] = 'unregistered';
+		assert.equal((await save(invalid)).status, 400);
+		const create = await save(draft);
+		assert.equal(create.status, 200);
+		const first = await create.json();
+		assert.equal((await get('tournaments')).status, 200);
+		await Promise.all(Array.from({ length: 8 }, () => get('tournaments')));
+		assert.equal(reads.get(catalogKey), 3);
+
+		browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+			args: ['--no-sandbox'] });
+		await fs.mkdir(screenshots, { recursive: true });
+		async function pageAt(width, signedIn) {
+			const context = await browser.newContext({ viewport: { width, height: width < 650 ? 1080 : 1180 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+			const page = await context.newPage();
+			const errors = [];
+			page.on('pageerror', error => errors.push(error.message));
+			await page.addInitScript(token => {
+				window.Worker = undefined;
+				if (token) localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify({
+					name: 'Aurora', token, expires: Date.now() + 3600000,
+				}));
+			}, signedIn ? session : null);
+			await page.routeWebSocket(/^wss:\/\/copa-rinha-showdown\.onrender\.com(?::443)?\/showdown\/websocket$/, ws => {
+				ws.send('|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| Aurora|1|1');
+			});
+			await page.route('**/*', route => {
+				const url = new URL(route.request().url());
+				if (url.pathname === '/config/config.js') return route.fulfill({
+					contentType: 'text/javascript',
+					body: "var Config={routes:{client:'play.pokemonshowdown.com'},customcolors:{},whitelist:[]};",
+				});
+				return url.origin === origin ? route.continue() : route.abort();
+			});
+			await page.route('https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/**', async route => {
+				const url = new URL(route.request().url());
+				const response = await route.fetch({ url: origin + url.pathname + url.search,
+					headers: { ...route.request().headers(), Origin: origin } });
+				await route.fulfill({ response });
+			});
+			await page.goto(origin + '/testclient-new.html?~~copa-rinha-showdown.onrender.com:443&copa-rinha=1');
+			await page.waitForFunction(() => window.PS?.connection?.connected && PS.user.named);
+			await page.locator('#room- a[href="copatorneios"]').click();
+			await page.getByRole('heading', { name: 'Confronto direto' }).waitFor();
+			return { page, errors };
+		}
+		const { page, errors } = await pageAt(1440, true);
+		const viewer = await pageAt(390, false);
+		assert.equal(await viewer.page.getByRole('button', { name: 'Editar campeonato' }).count(), 0);
+		assert.equal(await page.locator('.copa-tournament-direct > div').count(), 10);
+		assert.equal(await page.locator('.copa-tournament-standings tr.qualified').count(), 8);
+		assert(await viewer.page.locator('#room-copatorneios').evaluate(el => el.scrollWidth <= el.clientWidth));
+		await page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
+		await page.getByRole('heading', { name: 'Aurora' }).waitFor();
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		const file = path.join(root, 'assets/copa-rinha/avatars/oguri-cap.png');
+		await page.locator('.copa-tournament-photo-editor input[type=file]').setInputFiles(file);
+		await page.getByAltText('Prévia do recorte').waitFor();
+		await page.getByLabel('Zoom', { exact: true }).fill('160');
+		await page.getByRole('button', { name: 'Salvar foto' }).click();
+		await page.getByText('Foto salva.', { exact: true }).waitFor();
+		const version = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
+		const uploaded = await get(`photos/aurora.jpg?v=${version}`);
+		assert.equal(uploaded.status, 200);
+		assert.equal(uploaded.headers.get('content-type'), 'image/jpeg');
+		assert((await uploaded.arrayBuffer()).byteLength <= 128 * 1024);
+		await page.evaluate(() => { PS.closePopupsAbove(null); PS.join('copatorneios'); });
+		const photo = page.locator('.copa-tournament-direct a[href="copatrainer-aurora"] img');
+		await page.waitForFunction(() => {
+			const img = document.querySelector('.copa-tournament-direct a[href="copatrainer-aurora"] img');
+			return img?.naturalWidth === 600 && img.naturalHeight === 240;
+		});
+		assert.equal(await photo.evaluate(el => el.classList.contains('fallback')), false);
+
+		await page.screenshot({ path: path.join(screenshots, 'confronto-direto-desktop.png') });
+		await viewer.page.screenshot({ path: path.join(screenshots, 'confronto-direto-celular.png') });
+		const standings = page.locator('.copa-tournament-standings tbody');
+		assert.deepEqual((await standings.getByRole('link').allTextContents()).slice(0, 3), ['Aurora', 'Luna', 'Celeste']);
+		await page.locator('.copa-tournament-standings').scrollIntoViewIfNeeded();
+		await page.screenshot({ path: path.join(screenshots, 'classificacao-geral.png') });
+		await page.getByText('Administração', { exact: true }).click();
+		await page.getByLabel('Chave administrativa').fill(admin);
+		await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+		await page.getByRole('button', { name: 'Editar campeonato' }).click();
+		await page.locator('.copa-tournament-editor').scrollIntoViewIfNeeded();
+		assert.equal(await page.getByLabel('Participante 1', { exact: true }).first().inputValue(), 'aurora');
+		assert.equal(await page.locator('#room-copatorneios').evaluate(el => el.clientWidth), 1440);
+		await page.screenshot({ path: path.join(screenshots, 'editor-administrativo.png') });
+		const match = page.getByRole('group', { name: 'Confronto 1', exact: true });
+		await match.getByLabel('Placar').first().fill('4');
+		await match.getByLabel('Saldo').first().fill('7');
+		const empty = page.getByRole('group', { name: 'Confronto 10', exact: true });
+		await empty.getByLabel('Participante 1', { exact: true }).selectOption('mira');
+		await empty.getByLabel('Participante 2', { exact: true }).selectOption('kai');
+		await page.getByRole('button', { name: 'Classificação', exact: true }).click();
+		await page.getByLabel('Critério de desempate').fill('Ordem definida pela organização');
+		const luna = page.locator('.copa-tournament-seed').filter({ has: page.getByText('Luna', { exact: true }) });
+		await luna.locator('select').selectOption('1');
+		const aurora = page.locator('.copa-tournament-seed').filter({ has: page.getByText('Aurora', { exact: true }) });
+		await aurora.locator('select').selectOption('2');
+		await page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
+		page.once('dialog', dialog => dialog.accept());
+		await page.getByRole('button', { name: 'Importar classificados' }).click();
+		await page.getByRole('button', { name: 'Salvar campeonato' }).click();
+		await page.getByText('Campeonato salvo.', { exact: true }).waitFor();
+		await viewer.page.waitForFunction(() => document.querySelector('.copa-tournament-direct strong')?.textContent === '4');
+		assert.equal((await save(first)).status, 409);
+		const load = async () => (await (await get('tournaments')).json()).tournaments[0];
+		let tournament = await load();
+		assert.equal(tournament.bracket[0].players[0], 'aurora');
+		assert.deepEqual(tournament.tieOrder, ['luna', 'aurora']);
+		assert.deepEqual((await standings.getByRole('link').allTextContents()).slice(0, 3), ['Luna', 'Aurora', 'Celeste']);
+		assert.deepEqual(tournament.direct[9].players, ['mira', 'kai']);
+		for (const [start, stop] of [[0, 4], [4, 6], [6, 7]]) {
+			tournament.bracket.slice(start, stop).forEach(match => {
+				match.score = [3, 1];
+				match.winner = match.players[0];
+			});
+			const result = await save(tournament);
+			assert.equal(result.status, 200, await result.clone().text());
+			tournament = await result.json();
+		}
+		assert.equal(tournament.bracket[6].winner, 'aurora');
+		await page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
+		await page.locator('.copa-tournament-champion').getByRole('link', { name: 'Aurora' }).waitFor();
+		await page.locator('.copa-tournament-header').scrollIntoViewIfNeeded();
+		await page.screenshot({ path: path.join(screenshots, 'mata-mata-desktop.png') });
+		await viewer.page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
+		await viewer.page.locator('.copa-tournament-champion').getByRole('link', { name: 'Aurora' }).waitFor();
+		assert(await viewer.page.locator('#room-copatorneios').evaluate(el => el.scrollWidth <= el.clientWidth));
+		await viewer.page.setViewportSize({ width: 390, height: 1580 });
+		await viewer.page.locator('.copa-tournament-header').scrollIntoViewIfNeeded();
+		await viewer.page.screenshot({ path: path.join(screenshots, 'mata-mata-celular.png') });
+		tournament.bracket[0].winner = tournament.bracket[0].players[1];
+		tournament.bracket[0].score = [1, 3];
+		const correction = await save(tournament);
+		assert.equal(correction.status, 200);
+		tournament = await correction.json();
+		assert.deepEqual(tournament.bracket[4].score, [null, null]);
+		assert.equal(tournament.bracket[6].winner, '');
+		assert.equal(tournament.bracket[6].players[0], '');
+		tournament.status = 'closed';
+		assert.equal((await save(tournament)).status, 200);
+		delete require.cache[require.resolve(accountModule)];
+		delete require.cache[require.resolve(path.join(serverRoot, 'dist/server/copa-tournaments.js'))];
+		const restored = await load();
+		assert.equal(restored.status, 'closed');
+		assert.deepEqual(restored.bracket, tournament.bracket);
+		assert.equal(restored.direct[0].score[0], 4);
+		assert.deepEqual(restored.tieOrder, ['luna', 'aurora']);
+		const restoredPhoto = await get(`photos/aurora.jpg?v=${version}`);
+		assert.equal(restoredPhoto.status, 200);
+		assert.deepEqual(Buffer.from(await restoredPhoto.arrayBuffer()),
+			objects.get(`/fixture/copa-tournaments/v1/photos/aurora/${version}.jpg`));
+		assert(objects.has(catalogKey));
+		await page.evaluate(() => { PS.join('copatrainer-aurora'); });
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		page.once('dialog', dialog => dialog.accept());
+		await page.getByRole('button', { name: 'Remover foto' }).click();
+		await page.getByText('Foto removida.', { exact: true }).waitFor();
+		assert.equal((await get(`photos/aurora.jpg?v=${version}`)).status, 404);
+		assert(![...objects.keys()].some(key => key.endsWith(`${version}.jpg`)));
+		assert.deepEqual([...errors, ...viewer.errors], []);
+		console.log('Copa tournaments: permissions, photo crop/upload/removal, shared cache, cross-session updates, bracket corrections and persisted reload passed.');
+	} finally {
+		await browser?.close();
+		web?.close();
+		s3.close();
+	}
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

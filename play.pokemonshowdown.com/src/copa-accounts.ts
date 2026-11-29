@@ -5,6 +5,16 @@ import { toID } from './battle-dex';
 import { Config, PS } from './client-main';
 import { CopaRinhaLocalNames } from './copa-rinha';
 const endpoint = 'https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/';
+function copaAccountsEndpoint() {
+	const server = Config.defaultserver;
+	const loopback = /^(localhost|127\.0\.0\.1)$/;
+	if (Config.copaRinhaLocalNames && server?.protocol === 'http' && loopback.test(window.location.hostname) &&
+		loopback.test(server.host) && server.port) {
+		return `http://${server.host}:${server.port}/copa-rinha/accounts/`;
+	}
+	return endpoint;
+}
+
 const storageKey = 'copa-rinha:account-session:v1';
 interface Session {
 	name: string;
@@ -24,6 +34,7 @@ export interface CopaTrainerCard {
 	banner: string;
 }
 export interface CopaTrainer extends CopaProfile {
+	photoVersion?: string;
 	online: boolean;
 	registeredAt?: string;
 	card?: CopaTrainerCard;
@@ -54,7 +65,7 @@ export const CopaAccounts = new class {
 		}
 	}
 	private async request(action: string, data: object, token?: string) {
-		const response = await fetch(endpoint + action, { method: 'POST', credentials: 'omit', cache: 'no-store',
+		const response = await fetch(copaAccountsEndpoint() + action, { method: 'POST', credentials: 'omit', cache: 'no-store',
 			headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
 			body: JSON.stringify(data), signal: AbortSignal.timeout(15000) });
 		const result = await response.json();
@@ -62,6 +73,24 @@ export const CopaAccounts = new class {
 			throw new CopaAccountError(result.error || 'Contas temporariamente indisponíveis.', response.status);
 		return result;
 	}
+	photoURL(id: string) { return `${copaAccountsEndpoint()}photos/${encodeURIComponent(id)}.jpg`; }
+	async savePhoto(photo: string | null) {
+		const session = this.read();
+		if (!session || !this.ownsProfile(session.name)) throw new Error('Entre com sua conta Copa Rinha.');
+		return (await this.request('photo', { photo }, session.token)).photoVersion as string | null;
+	}
+	async tournamentCatalog() {
+		const response = await fetch(copaAccountsEndpoint() + 'tournaments', {
+			credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000),
+		});
+		if (!response.ok) throw new Error('Torneios temporariamente indisponíveis.');
+		return response.json();
+	}
+	async tournamentAdmin(key: string, tournament?: object) {
+		return this.request('admin', tournament ?
+			{ action: 'save-tournament', tournament } : { action: 'tournaments-auth' }, key);
+	}
+
 	async profile(name: string): Promise<CopaProfile | null> {
 		return (await this.request('profile', { name })).member;
 	}

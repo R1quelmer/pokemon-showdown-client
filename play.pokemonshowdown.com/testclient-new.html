@@ -53,6 +53,7 @@
 		linkStyle("style/battle-search.css");
 		linkStyle("style/font-awesome.css");
 		linkStyle("style/copa-rinha.css");
+		linkStyle("style/copa-tournaments.css");
 	</script>
 	<script src="https://play.pokemonshowdown.com/config/config.js"></script>
 	<script>
@@ -104,8 +105,12 @@
 				}
 			}
 		})();
-		Config.copaRinhaLocalNames = /(?:^|[?&])copa-rinha=1(?:&|$)/.test(location.search) &&
-			Config.defaultserver.host === 'copa-rinha-showdown.onrender.com' && Config.defaultserver.port === 443;
+		var copaLoopback = /^(localhost|127\.0\.0\.1)$/;
+		Config.copaRinhaLocalNames = /(?:^|[?&])copa-rinha=1(?:&|$)/.test(location.search) && (
+			(Config.defaultserver.host === 'copa-rinha-showdown.onrender.com' && Config.defaultserver.port === 443) ||
+			(copaLoopback.test(location.hostname) && copaLoopback.test(Config.defaultserver.host) &&
+				Config.defaultserver.protocol === 'http')
+		);
 	</script>
 	<script>
 		if (Config.copaRinhaLocalNames) {
@@ -158,6 +163,7 @@
 	<script src="js/panel-chat.js"></script>
 	<!-- at this point, chatrooms are usable -->
 
+	<script src="js/panel-copa-tournaments.js"></script>
 	<script src="js/panel-popups.js"></script>
 	<script src="js/panel-page.js?"></script>
 	<script src="js/panel-resources.js?" onload="console.log('loaded')"></script>

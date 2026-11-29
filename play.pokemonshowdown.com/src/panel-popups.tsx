@@ -18,6 +18,8 @@ import {
 } from "./copa-accounts";
 import { copaNicknameHex, parseCopaPartner } from "./copa-online";
 
+import { CopaTournamentPhoto, CopaTournamentPhotoEditor } from "./panel-copa-tournaments";
+
 const WARNING_SECONDS = 5;
 // a function because it's evaluated before translations have loaded
 function battleLayoutLabel(layout: BattleLayoutPreference): string {
@@ -816,6 +818,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 	private renderEditor(draft: Pick<CopaTrainerCard, 'bio' | 'banner'>) {
 		return <form class="copa-trainer-editor" onSubmit={ev => { void this.save(ev); }}>
 			<h2>Editar perfil</h2>
+			<CopaTournamentPhotoEditor id={this.userid()} revision={this.trainer?.photoVersion} />
 			<fieldset disabled={this.saving || this.preparingBanner}>
 				<label><span>Fundo do cabeçalho</span>
 					<input type="file" accept="image/jpeg,image/png,image/webp" onChange={ev => { void this.loadBanner(ev); }} />
@@ -905,6 +908,9 @@ class CopaTrainerPanel extends PSRoomPanel {
 							<CopaPartnerSprite partner={parseCopaPartner(trainer.partner)} profile trainer={toID(trainer.name)} />
 						</div>
 					</header>
+					{!this.editing && trainer.photoVersion && <div class="copa-trainer-photo">
+						<CopaTournamentPhoto id={userid} revision={trainer.photoVersion} />
+					</div>}
 					<section class="copa-trainer-dream" aria-label={hall}>
 						<h2>{hall}</h2>
 						<ol class="copa-trainer-team">{Array.from({ length: 6 }, (_, i) => {

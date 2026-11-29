@@ -1040,7 +1040,8 @@ export class ChatTextEntry extends preact.Component<{
 	applyCopaAvatarDraft() {
 		const room = this.props.room;
 		const input = this.miniedit?.element || this.textbox;
-		if (!room.copaAvatarDraft || !input || !PS.user.named || room.connected !== true || PS.room !== room) return;
+		if (!room.copaAvatarDraft || !input || !PS.user.named || room.connected !== true || PS.room !== room ||
+			input.classList.contains('disabled') || !input.getClientRects().length) return;
 		room.copaAvatarDraft = false;
 		const command = '/avatar ';
 		PSView.scrollToRoom();
@@ -1048,7 +1049,8 @@ export class ChatTextEntry extends preact.Component<{
 		this.setValue(command, command.length);
 		this.updateAvatarSuggestions();
 		requestAnimationFrame(() => {
-			if (PS.room === room && input.isConnected && document.activeElement !== input && this.getValue() === command) {
+			// Room autofocus can run after the composer updates and select the entire textarea.
+			if (PS.room === room && input.isConnected && this.getValue() === command) {
 				input.focus({ preventScroll: true });
 				this.setSelection(command.length, command.length);
 			}

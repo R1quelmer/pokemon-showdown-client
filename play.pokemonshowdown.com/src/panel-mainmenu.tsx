@@ -928,7 +928,10 @@ class MainMenuPanel extends PSRoomPanel<MainMenuRoom> {
 					<div class="menugroup">
 						<p><a class="mainmenu2 mainmenu button" href="teambuilder">{TL`[Teambuilder]`}</a></p>
 						{!copa && <p><a class={"mainmenu3 mainmenu" + onlineButton} href="ladder">{TL`Ladder`}</a></p>}
-						{!copa && <p><a class={"mainmenu4 mainmenu" + onlineButton} href="view-tournaments-all">{TL`Tournaments`}</a></p>}
+						<p><a
+							class={"mainmenu4 mainmenu" + (!copa ? onlineButton : '')}
+							href={copa ? 'copatorneios' : 'view-tournaments-all'}
+						>{copa ? 'Torneios' : TL`Tournaments`}</a></p>
 					</div>
 
 					<div class="menugroup">
