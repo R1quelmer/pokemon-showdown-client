@@ -28,6 +28,22 @@ if (copaAdminForm) {
 			action,
 			names: copaInput('names').value.split(/[\n,]/).map(name => name.trim()).filter(Boolean),
 		}, copaInput('admin-key').value).then(value => {
+			if (value.migrationPreview) {
+				const { original, duplicate, destination } = value.migrationPreview;
+				const records = [original, duplicate].map(record => [
+					`${record.expectedName} (${record.id})`,
+					`Registro encontrado: ${record.name || 'ausente'}`,
+					`Conta registrada com o nome esperado: ${record.matches ? 'sim' : 'não'}`,
+					`Cadastro: ${record.registeredAt || 'indisponível'}${record.registrationDateRetroactive ? ' (retroativo)' : ''}`,
+					`Estado: ${record.disabled ? 'desativado' : 'ativo, se presente'}`,
+					`Sessões válidas: ${record.sessions} · Insígnias: ${record.badges} · Batalhas: ${record.battles}`,
+					`Foto de torneio: ${record.hasTournamentPhoto ? 'sim' : 'não'}`,
+				].join('\n'));
+				result.textContent = [...records, `Destino: ${destination}\nConfira a titularidade antes de autorizar a migração.`]
+					.join('\n\n');
+				copaAccountStatus.textContent = 'Consulta concluída. Apenas leitura.';
+				return;
+			}
 			result.textContent = value.recovery ?
 				`Código de recuperação (uso único): ${value.recovery}` :
 				value.accounts ? value.accounts.map((account: {
