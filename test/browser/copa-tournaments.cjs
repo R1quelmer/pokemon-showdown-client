@@ -170,7 +170,7 @@ async function main() {
 		await page.getByRole('heading', { name: 'Aurora' }).waitFor();
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
 		const file = path.join(root, 'assets/copa-rinha/avatars/oguri-cap.png');
-		await page.locator('.copa-tournament-photo-editor input[type=file]').setInputFiles(file);
+		await page.getByRole('group', { name: 'Foto de torneio · 5:2' }).getByLabel('Escolher foto').setInputFiles(file);
 		await page.getByAltText('Prévia do recorte').waitFor();
 		await page.getByLabel('Zoom', { exact: true }).fill('160');
 		await page.getByRole('button', { name: 'Salvar foto' }).click();
@@ -187,6 +187,14 @@ async function main() {
 			return img?.naturalWidth === 600 && img.naturalHeight === 240;
 		});
 		assert.equal(await photo.evaluate(el => el.classList.contains('fallback')), false);
+		const photoPath = `/copa-rinha/accounts/photos/aurora.jpg?v=${version}`;
+		assert((await page.locator('.copa-tournament-standings a[href="copatrainer-aurora"] img')
+			.getAttribute('src')).endsWith(photoPath));
+		await page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
+		const publicCard = page.locator('#room-copatrainer-aurora .copa-trainer');
+		await publicCard.locator('.copa-trainer-header + .copa-trainer-dream').waitFor();
+		assert.equal(await publicCard.locator('.copa-tournament-photo').count(), 0);
+		await page.getByRole('button', { name: 'Fechar perfil' }).click();
 
 		await page.screenshot({ path: path.join(screenshots, 'confronto-direto-desktop.png') });
 		await viewer.page.screenshot({ path: path.join(screenshots, 'confronto-direto-celular.png') });
@@ -239,6 +247,8 @@ async function main() {
 		assert.equal(tournament.bracket[6].winner, 'aurora');
 		await page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
 		await page.locator('.copa-tournament-champion').getByRole('link', { name: 'Aurora' }).waitFor();
+		assert((await page.locator('.copa-tournament-bracket a[href="copatrainer-aurora"] img')
+			.first().getAttribute('src')).endsWith(photoPath));
 		await page.locator('.copa-tournament-header').scrollIntoViewIfNeeded();
 		await page.screenshot({ path: path.join(screenshots, 'mata-mata-desktop.png') });
 		await viewer.page.getByRole('button', { name: 'Mata-mata', exact: true }).click();

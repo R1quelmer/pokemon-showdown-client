@@ -57,7 +57,7 @@ function copaLocalDate(value: string) {
 	return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-export function CopaTournamentPhoto({ id, revision }: { id: string, revision?: string }) {
+function CopaTournamentPhoto({ id, revision }: { id: string, revision?: string }) {
 	const src = revision ? `${CopaAccounts.photoURL(id)}?v=${encodeURIComponent(revision)}` : COPA_DEFAULT_PHOTO;
 	return <img
 		key={src} class={`copa-tournament-photo${revision ? '' : ' fallback'}`} src={src} alt="" ref={element => {
@@ -550,7 +550,7 @@ export class CopaTournamentPhotoEditor extends preact.Component<{ id: string, re
 	override render() {
 		const { x, y, zoom, preview, pending, revision, message } = this.state;
 		return <fieldset class="copa-tournament-photo-editor" disabled={pending}>
-			<legend>Foto de perfil · 5:2</legend>
+			<legend>Foto de torneio · 5:2</legend>
 			{preview ? <img class="copa-tournament-photo" src={preview} alt="Prévia do recorte" /> :
 			<CopaTournamentPhoto id={this.props.id} revision={revision} />}
 			<label>Escolher foto<input
@@ -581,7 +581,7 @@ export class CopaTournamentPhotoEditor extends preact.Component<{ id: string, re
 			</>}
 			{revision && !preview && <button
 				type="button" class="button" onClick={() => {
-					if (window.confirm('Remover sua foto de perfil?')) void this.save(null);
+					if (window.confirm('Remover sua foto de torneio?')) void this.save(null);
 				}}
 			>Remover foto</button>}
 			{message && <p role="status">{message}</p>}

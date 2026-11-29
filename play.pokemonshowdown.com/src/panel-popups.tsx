@@ -18,7 +18,7 @@ import {
 } from "./copa-accounts";
 import { copaNicknameHex, parseCopaPartner } from "./copa-online";
 
-import { CopaTournamentPhoto, CopaTournamentPhotoEditor } from "./panel-copa-tournaments";
+import { CopaTournamentPhotoEditor } from "./panel-copa-tournaments";
 
 const WARNING_SECONDS = 5;
 // a function because it's evaluated before translations have loaded
@@ -908,9 +908,6 @@ class CopaTrainerPanel extends PSRoomPanel {
 							<CopaPartnerSprite partner={parseCopaPartner(trainer.partner)} profile trainer={toID(trainer.name)} />
 						</div>
 					</header>
-					{!this.editing && trainer.photoVersion && <div class="copa-trainer-photo">
-						<CopaTournamentPhoto id={userid} revision={trainer.photoVersion} />
-					</div>}
 					<section class="copa-trainer-dream" aria-label={hall}>
 						<h2>{hall}</h2>
 						<ol class="copa-trainer-team">{Array.from({ length: 6 }, (_, i) => {

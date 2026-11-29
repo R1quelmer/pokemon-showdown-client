@@ -169,11 +169,10 @@
 }
 .copa-tournament-seed label:has(input[type=checkbox]) { display: block; }
 .copa-tournament-photo-editor { margin-bottom: 10px; }
-.copa-tournament-photo-editor .copa-tournament-photo, .copa-trainer-photo .copa-tournament-photo {
+.copa-tournament-photo-editor .copa-tournament-photo {
 	max-width: 320px;
 	border-radius: 7px;
 }
-.copa-trainer-photo { padding: 10px 18px; }
 @media (max-width: 650px) {
 	.copa-tournament-direct > div {
 		grid-template-columns: 2.1em minmax(0, 1fr) 1.45em .7em 1.45em minmax(0, 1fr) 2.1em;
