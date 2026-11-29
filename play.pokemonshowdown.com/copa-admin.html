@@ -1,4 +1,16 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://copa-rinha-showdown.onrender.com; img-src 'self' https://play.pokemonshowdown.com; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Administração de contas — Copa Rinha</title><link rel="stylesheet" href="style/copa-replay.css"><link rel="stylesheet" href="style/copa-team.css"><link rel="stylesheet" href="style/copa-accounts.css"><main><header class="site-header"><a href="copa-rinha.html">Copa Rinha</a></header><h1>Administração de contas</h1><p>Acesso administrativo exclusivo da Copa Rinha. Não use senhas do Showdown.</p><form id="admin-form"><label>Chave administrativa <input id="admin-key" type="password" autocomplete="off" required></label><p><label>Nicknames, um por linha (até 100)<textarea id="names" rows="6"></textarea></label></p><select id="action"><option value="list">Listar contas</option><option value="reserve">Reservar em lote</option><option value="release">Remover reservas sem conta</option><option value="disable">Desativar contas</option><option value="enable">Reativar contas</option><option value="recover">Emitir recuperação para uma conta</option><option value="preview-userr360-migration">Conferir registros de Don Guilherme e Userr360</option></select> <button>Executar</button></form><p id="admin-status" role="status"></p><pre id="admin-result"></pre>
+<section aria-labelledby="nickname-heading">
+	<h2 id="nickname-heading">Alterar nickname</h2>
+	<form id="nickname-editor">
+		<button type="button" id="nickname-accounts">Carregar contas para alteração</button>
+		<label>Conta atual <select name="source" required><option value="">Selecione uma conta</option></select></label>
+		<label>Novo nickname <input name="nickname" type="text" maxlength="18" required></label>
+		<button type="submit">Conferir disponibilidade</button>
+		<button type="button" id="nickname-confirm" hidden>Confirmar alteração</button>
+	</form>
+	<p id="nickname-status" role="status"></p>
+	<pre id="nickname-preview"></pre>
+</section>
 <section aria-labelledby="competitive-heading">
 	<h2 id="competitive-heading">Perfil competitivo</h2>
 	<form id="competitive-lookup">

@@ -333,6 +333,34 @@ async function main() {
 		await page.getByText('Foto removida.', { exact: true }).waitFor();
 		assert.equal((await get(`photos/aurora.jpg?v=${version}`)).status, 404);
 		assert(![...objects.keys()].some(key => key.endsWith(`${version}.jpg`)));
+		await page.locator('.copa-tournament-photo-editor input[type=file]').setInputFiles(file);
+		await page.getByAltText('Prévia do recorte').waitFor();
+		await page.getByRole('button', { name: 'Salvar foto' }).click();
+		await page.getByText('Foto salva.', { exact: true }).waitFor();
+		const photoVersion = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
+		await page.goto(origin + '/copa-admin.html');
+		await page.getByLabel('Chave administrativa').fill(admin);
+		await page.getByRole('button', { name: 'Carregar contas para alteração' }).click();
+		await page.getByLabel('Conta atual').selectOption('aurora');
+		await page.getByLabel('Novo nickname').fill('Nova_Aurora');
+		await page.getByRole('button', { name: 'Conferir disponibilidade' }).click();
+		await page.getByText('Novo: Nova_Aurora (novaaurora)', { exact: false }).waitFor();
+		assert(JSON.parse(objects.get(registryKey)).accounts.aurora);
+		await page.getByRole('button', { name: 'Confirmar alteração' }).click();
+		await page.getByText('Nickname alterado para Nova_Aurora.', { exact: true }).waitFor();
+		const backups = [...objects.keys()].filter(key => key.includes('/nickname-backups/'));
+		assert.equal(backups.length, 1);
+		assert.equal(JSON.parse(objects.get(backups[0])).account.name, 'Aurora');
+		const updated = await load();
+		assert.equal(updated.direct[0].players[0], 'novaaurora');
+		assert.equal(updated.tieOrder[1], 'novaaurora');
+		assert(updated.qualified.includes('novaaurora'));
+		assert(updated.bracket[0].players.includes('novaaurora'));
+		const movedPhoto = await get(`photos/novaaurora.jpg?v=${photoVersion}`);
+		assert.equal(movedPhoto.status, 200);
+		assert.deepEqual(Buffer.from(await movedPhoto.arrayBuffer()),
+			objects.get(`/fixture/copa-tournaments/v1/photos/aurora/${photoVersion}.jpg`));
+		assert.equal((await post('photo', { photo: null }, session)).status, 401);
 		assert.deepEqual([...errors, ...viewer.errors], []);
 		console.log('Copa tournaments: permissions, photo crop/upload/removal, shared cache, cross-session updates, bracket corrections and persisted reload passed.');
 	} finally {

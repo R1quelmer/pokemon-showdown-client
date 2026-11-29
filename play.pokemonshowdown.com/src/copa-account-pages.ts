@@ -59,6 +59,88 @@ if (copaAdminForm) {
 		}).catch(error => { copaAccountStatus.textContent = error.message; }).then(() => { button.disabled = false; });
 	};
 }
+function setupNicknameEditor(form: HTMLFormElement) {
+	const source = form.elements.namedItem('source') as HTMLSelectElement;
+	const nickname = form.elements.namedItem('nickname') as HTMLInputElement;
+	const load = form.querySelector<HTMLButtonElement>('#nickname-accounts')!;
+	const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+	const confirm = form.querySelector<HTMLButtonElement>('#nickname-confirm')!;
+	const status = document.querySelector<HTMLElement>('#nickname-status')!;
+	const preview = document.querySelector<HTMLElement>('#nickname-preview')!;
+	let pending: { source: string, nickname: string, confirmation: string } | null = null;
+	const clear = () => {
+		pending = null;
+		confirm.hidden = true;
+		preview.textContent = '';
+	};
+	const request = async (body: object) => {
+		const key = copaInput('admin-key').value;
+		if (!key) throw new Error('Informe a chave administrativa.');
+		return copaAccountRequest('admin', body, key);
+	};
+	const run = async (work: () => Promise<void>) => {
+		const fields = [load, submit, confirm, source, nickname];
+		for (const field of fields) field.disabled = true;
+		status.textContent = 'Processando…';
+		try {
+			await work();
+		} catch (error) {
+			clear();
+			status.textContent = (error as Error).message;
+		} finally {
+			for (const field of fields) field.disabled = false;
+		}
+	};
+	source.onchange = clear;
+	nickname.oninput = clear;
+	load.onclick = () => {
+		clear();
+		void run(async () => {
+			const { accounts } = await request({ action: 'list' });
+			source.replaceChildren(new Option('Selecione uma conta', ''));
+			for (const account of accounts) {
+				if (account.registered) source.add(new Option(account.name, account.id));
+			}
+			status.textContent = 'Selecione a conta para conferir a alteração.';
+		});
+	};
+	form.onsubmit = event => {
+		event.preventDefault();
+		clear();
+		void run(async () => {
+			const values = { source: source.value, nickname: nickname.value };
+			const result = await request({ action: 'preview-nickname', ...values });
+			pending = { ...values, confirmation: result.confirmation };
+			const history = (result.history as { at: string, from: string, to: string }[]).map(
+				entry => `${entry.at} · ${entry.from} → ${entry.to}`
+			);
+			preview.textContent = [
+				`Atual: ${result.current} (${result.currentId})`,
+				`Novo: ${result.nickname} (${result.newId})`,
+				...history,
+			].join('\n');
+			status.textContent = 'Confira os dados. Ao confirmar, o servidor fará backup e encerrará as sessões da conta.';
+			confirm.hidden = false;
+		});
+	};
+	confirm.onclick = () => {
+		if (!pending) return;
+		const values = pending;
+		void run(async () => {
+			const result = await request({ action: 'change-nickname', ...values });
+			clear();
+			const selected = source.selectedOptions[0];
+			selected.text = result.nickname;
+			selected.value = result.id;
+			nickname.value = '';
+			status.textContent = `Nickname alterado para ${result.nickname}.`;
+		});
+	};
+}
+
+const nicknameEditor = document.querySelector<HTMLFormElement>('#nickname-editor');
+if (nicknameEditor) setupNicknameEditor(nicknameEditor);
+
 interface CopaAdminTrainerProfile {
 	name: string;
 	region: string;

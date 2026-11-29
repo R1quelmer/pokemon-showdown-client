@@ -65,8 +65,8 @@ export const CopaRinhaLocalNames = new class {
 		const name = PS.user.validateName(input).replace(/ +/g, ' ');
 		const controls = input.split('').some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
 		if (controls || /[|,;]/.test(input) ||
-			(name !== 'Userr_360' && (!/^[a-z0-9 ]{1,18}$/i.test(name) || !/[a-z]/i.test(name)))) {
-			this.reject('Use de 1 a 18 caracteres: letras, números e espaços, incluindo ao menos uma letra.');
+			!/^[a-z0-9][a-z0-9 _]{0,17}$/i.test(name) || !/[a-z]/i.test(name)) {
+			this.reject('Use de 1 a 18 caracteres: letras, números, espaços e underscores, incluindo ao menos uma letra.');
 			return;
 		}
 		if (!PS.connection?.connected || this.challenge === null) {

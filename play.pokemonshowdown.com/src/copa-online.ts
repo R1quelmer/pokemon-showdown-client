@@ -107,7 +107,7 @@ export const CopaRinhaPresence = new class {
 		const members: CopaMember[] = [];
 		for (const row of rows) {
 			if (!row || typeof row.name !== 'string' ||
-				(row.name !== 'Userr_360' && !/^[a-z0-9 ]{1,18}$/i.test(row.name)) ||
+				!/^[a-z0-9][a-z0-9 _]{0,17}$/i.test(row.name) ||
 				!toID(row.name) || typeof row.online !== 'boolean') return null;
 			const id = toID(row.name);
 			if (seen.has(id)) continue;
