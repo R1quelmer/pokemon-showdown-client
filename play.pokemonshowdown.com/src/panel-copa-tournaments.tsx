@@ -1,5 +1,7 @@
 /* eslint-disable no-restricted-globals, no-restricted-syntax */
 import preact from "../js/lib/preact";
+import { toID } from "./battle-dex";
+import { BattleLog } from "./battle-log";
 import { Config, PS } from "./client-main";
 import { PSRoomPanel, PSPanelWrapper } from "./panels";
 import { CopaAccounts } from "./copa-accounts";
@@ -31,7 +33,6 @@ interface CopaTournamentMember {
 	id: string;
 	name: string;
 	nicknameColor?: string;
-	goldNickname?: boolean;
 	photoVersion?: string;
 }
 const COPA_TOURNAMENT_STATUS = { scheduled: 'Programados', active: 'Ativos', closed: 'Encerrados' };
@@ -185,10 +186,10 @@ class CopaTournamentPanel extends PSRoomPanel {
 		const member = this.members.get(id);
 		if (!id) return <span class="copa-tournament-player vacant">Vaga aberta</span>;
 		if (!member) return <span class="copa-tournament-player vacant">Conta indisponível</span>;
-		const color = member.goldNickname ? '#fbd577' : copaNicknameHex(member.nicknameColor);
+		const color = copaNicknameHex(member.nicknameColor) ?? BattleLog.usernameColor(toID(id));
 		return <a
 			class={`copa-tournament-player${winner ? ' won' : ''}`}
-			href={`copatrainer-${id}`} style={color ? { color } : undefined}
+			href={`copatrainer-${id}`} style={{ color }}
 		>
 			<CopaTournamentPhoto id={id} revision={member.photoVersion} /><span>{member.name}</span>
 		</a>;

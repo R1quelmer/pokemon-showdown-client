@@ -16,11 +16,14 @@ const names = [
 	'Iris', 'Dante', 'Nina', 'Sol', 'Aria', 'Zen', 'Leona', 'Noah', 'Mira', 'Kai',
 ];
 const ids = names.map(name => name.toLowerCase());
+const badges = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Hisui', 'Paldea'];
 const colors = ['#73e3fc', '#fbd577', '#8cf0bd', '#ffaacf', '#d0baff'];
 const registry = {
 	version: 1, grants: {}, recoveries: {},
 	accounts: Object.fromEntries(names.map((name, index) => [ids[index], {
-		name, password: 'fixture', registeredAt: '2026-11-24T03:00:00.000Z', nicknameColor: colors[index % 5],
+		name, password: 'fixture', registeredAt: '2026-11-24T03:00:00.000Z',
+		nicknameColor: name === 'Luna' ? undefined : colors[index % 5],
+		badges: name === 'Aurora' || name === 'Luna' ? badges : undefined,
 	}])),
 	sessions: {
 		[createHash('sha256').update(session).digest('hex')]: { id: ids[0], expires: Date.now() + 3600000 },
@@ -162,6 +165,20 @@ async function main() {
 		}
 		const { page, errors } = await pageAt(1440, true);
 		const viewer = await pageAt(390, false);
+		async function assertNicknameColors(table) {
+			for (const [id, custom] of [['aurora', colors[0]], ['luna', null]]) {
+				const link = page.locator(`${table} a[href="copatrainer-${id}"]`).first();
+				await link.waitFor();
+				const expected = await page.evaluate(({ id, custom }) => {
+					const reference = document.createElement('span');
+					reference.style.color = custom ?? BattleLog.usernameColor(id);
+					return reference.style.color;
+				}, { id, custom });
+				assert.equal(await link.evaluate(el => getComputedStyle(el).color), expected);
+			}
+		}
+		await assertNicknameColors('.copa-tournament-direct');
+		await assertNicknameColors('.copa-tournament-standings');
 		assert.equal(await viewer.page.getByRole('button', { name: 'Editar campeonato' }).count(), 0);
 		assert.equal(await page.locator('.copa-tournament-direct > div').count(), 10);
 		assert.equal(await page.locator('.copa-tournament-standings tr.qualified').count(), 8);
@@ -193,6 +210,7 @@ async function main() {
 		await page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
 		const publicCard = page.locator('#room-copatrainer-aurora .copa-trainer');
 		await publicCard.locator('.copa-trainer-header + .copa-trainer-dream').waitFor();
+		assert(await publicCard.evaluate(el => el.classList.contains('copa-trainer-gold')));
 		assert.equal(await publicCard.locator('.copa-tournament-photo').count(), 0);
 		await page.getByRole('button', { name: 'Fechar perfil' }).click();
 
@@ -247,6 +265,7 @@ async function main() {
 		assert.equal(tournament.bracket[6].winner, 'aurora');
 		await page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
 		await page.locator('.copa-tournament-champion').getByRole('link', { name: 'Aurora' }).waitFor();
+		await assertNicknameColors('.copa-tournament-bracket');
 		assert((await page.locator('.copa-tournament-bracket a[href="copatrainer-aurora"] img')
 			.first().getAttribute('src')).endsWith(photoPath));
 		await page.locator('.copa-tournament-header').scrollIntoViewIfNeeded();

@@ -1,5 +1,6 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-29', text: 'As tabelas da Copa priorizam a cor de nickname escolhida pelo jogador.' },
 	{ date: '2026-11-29', text: 'A Foto de torneio aparece nas tabelas da Copa e pode ser alterada em Editar perfil.' },
 	{ date: '2026-11-29', text: 'O botão Avatar coloca o cursor no fim do comando no Lobby, pronto para digitar.' },
 	{ date: '2026-11-29', text: 'A central Torneios reúne as duas etapas. Adicione sua foto no editor do perfil.' },
