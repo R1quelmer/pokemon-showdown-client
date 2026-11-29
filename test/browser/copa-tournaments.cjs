@@ -159,8 +159,36 @@ async function main() {
 			});
 			await page.goto(origin + '/testclient-new.html?~~copa-rinha-showdown.onrender.com:443&copa-rinha=1');
 			await page.waitForFunction(() => window.PS?.connection?.connected && PS.user.named);
+			const shortcuts = await page.locator('#room- .menugroup a').evaluateAll(links => {
+				return Object.fromEntries(links.filter(link =>
+					['teambuilder', 'copatorneios', 'copamembers'].includes(link.getAttribute('href'))).map(link => {
+					const css = getComputedStyle(link);
+					const { width, height, top } = link.getBoundingClientRect();
+					return [link.getAttribute('href'), {
+						top, style: [width, height, css.background, css.border, css.borderRadius, css.font, css.padding],
+					}];
+				}));
+			});
+			assert.deepEqual(shortcuts.copatorneios.style, shortcuts.teambuilder.style);
+			assert.deepEqual(shortcuts.copatorneios.style, shortcuts.copamembers.style);
+			assert(shortcuts.copatorneios.top > shortcuts.teambuilder.top);
 			await page.locator('#room- a[href="copatorneios"]').click();
 			await page.getByRole('heading', { name: 'Confronto direto' }).waitFor();
+			const alignment = await page.locator('.copa-tournament-standings tbody tr').first().evaluate(row => {
+				const cell = row.cells[0];
+				const photo = cell.querySelector('img').getBoundingClientRect();
+				const name = cell.querySelector('a span');
+				return {
+					inset: photo.left - cell.getBoundingClientRect().left,
+					gap: name.getBoundingClientRect().left - photo.right,
+					ratio: photo.width / photo.height,
+					alignments: [...row.cells].map(cell => getComputedStyle(cell).textAlign),
+				};
+			});
+			assert(alignment.inset < 12);
+			assert(alignment.gap >= 0 && alignment.gap <= 8);
+			assert(Math.abs(alignment.ratio - 2.5) < 0.01);
+			assert.deepEqual(alignment.alignments, ['left', 'center', 'center']);
 			return { page, errors };
 		}
 		const { page, errors } = await pageAt(1440, true);

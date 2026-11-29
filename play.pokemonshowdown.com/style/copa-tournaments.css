@@ -101,10 +101,13 @@
 .copa-tournament-standings { margin: 26px 0 0; }
 .copa-tournament-standings table { width: 100%; margin-top: 8px; border-collapse: collapse; text-align: center; }
 .copa-tournament-standings :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.copa-tournament-standings tr > :first-child { text-align: left; }
 .copa-tournament-standings .copa-tournament-player {
-	grid-template-columns: clamp(32px, 14%, 64px) minmax(0, 1fr);
-	width: min(100%, 320px);
-	margin: auto;
+	grid-template-columns: clamp(40px, 10vw, 64px) minmax(0, 1fr);
+	gap: 5px;
+	width: fit-content;
+	max-width: 100%;
+	text-align: left;
 	min-height: 24px;
 	background: transparent;
 	border: 0;
