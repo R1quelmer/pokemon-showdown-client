@@ -7,6 +7,11 @@
 		<label>Novo nickname <input name="nickname" type="text" maxlength="18" required></label>
 		<button type="submit">Conferir disponibilidade</button>
 		<button type="button" id="nickname-confirm" hidden>Confirmar alteração</button>
+		<button type="button" id="account-delete-preview">Excluir conta</button>
+		<div id="account-delete-review" hidden>
+			<label>Digite o nickname da conta para excluir <input id="account-delete-name" autocomplete="off"></label>
+			<button type="button" id="account-delete-confirm">Confirmar exclusão</button>
+		</div>
 	</form>
 	<p id="nickname-status" role="status"></p>
 	<pre id="nickname-preview"></pre>

@@ -65,12 +65,20 @@ function setupNicknameEditor(form: HTMLFormElement) {
 	const load = form.querySelector<HTMLButtonElement>('#nickname-accounts')!;
 	const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
 	const confirm = form.querySelector<HTMLButtonElement>('#nickname-confirm')!;
+	const deletePreview = form.querySelector<HTMLButtonElement>('#account-delete-preview')!;
+	const deleteReview = form.querySelector<HTMLElement>('#account-delete-review')!;
+	const deleteName = form.querySelector<HTMLInputElement>('#account-delete-name')!;
+	const deleteConfirm = form.querySelector<HTMLButtonElement>('#account-delete-confirm')!;
 	const status = document.querySelector<HTMLElement>('#nickname-status')!;
 	const preview = document.querySelector<HTMLElement>('#nickname-preview')!;
 	let pending: { source: string, nickname: string, confirmation: string } | null = null;
+	let pendingDeletion: { source: string, current: string, confirmation: string } | null = null;
 	const clear = () => {
 		pending = null;
 		confirm.hidden = true;
+		pendingDeletion = null;
+		deleteName.value = '';
+		deleteReview.hidden = true;
 		preview.textContent = '';
 	};
 	const request = async (body: object) => {
@@ -79,7 +87,7 @@ function setupNicknameEditor(form: HTMLFormElement) {
 		return copaAccountRequest('admin', body, key);
 	};
 	const run = async (work: () => Promise<void>) => {
-		const fields = [load, submit, confirm, source, nickname];
+		const fields = [load, submit, confirm, source, nickname, deletePreview, deleteName, deleteConfirm];
 		for (const field of fields) field.disabled = true;
 		status.textContent = 'Processando…';
 		try {
@@ -134,6 +142,49 @@ function setupNicknameEditor(form: HTMLFormElement) {
 			selected.value = result.id;
 			nickname.value = '';
 			status.textContent = `Nickname alterado para ${result.nickname}.`;
+		});
+	};
+	deletePreview.onclick = () => {
+		clear();
+		if (!source.value) {
+			status.textContent = 'Selecione a conta que deseja excluir.';
+			return;
+		}
+		void run(async () => {
+			const result = await request({ action: 'preview-delete-account', source: source.value });
+			preview.textContent = [
+				`Conta: ${result.current} (${result.id})`,
+				`Cadastro: ${result.registeredAt || 'indisponível'}`,
+				`Estado: ${result.disabled ? 'desativada' : 'ativa'} · Sessões válidas: ${result.sessions}`,
+				`Avatar: ${result.avatar || 'padrão'} · Parceiro: ${result.partner?.species || 'nenhum'}`,
+				`Insígnias: ${result.badges.join(', ') || 'nenhuma'} · Foto: ${result.hasPhoto ? 'sim' : 'não'}`,
+			].join('\n');
+			if (result.reason) {
+				status.textContent = result.reason;
+				return;
+			}
+			pendingDeletion = { source: result.id, current: result.current, confirmation: result.confirmation };
+			status.textContent = 'A confirmação fará backup, excluirá a conta e encerrará todas as sessões dela.';
+			deleteReview.hidden = false;
+		});
+	};
+	deleteName.onkeydown = event => {
+		if (event.key === 'Enter') event.preventDefault();
+	};
+	deleteConfirm.onclick = () => {
+		if (!pendingDeletion) return;
+		const { source: id, current, confirmation } = pendingDeletion;
+		const typed = deleteName.value;
+		if (typed !== current) {
+			status.textContent = 'Digite o nickname exatamente como aparece na prévia.';
+			return;
+		}
+		void run(async () => {
+			await request({ action: 'delete-account', source: id, nickname: typed, confirmation });
+			clear();
+			source.selectedOptions[0]?.remove();
+			source.value = '';
+			status.textContent = `Conta ${current} excluída. O identificador está disponível para alteração de nickname.`;
 		});
 	};
 }

@@ -55,7 +55,12 @@ function listen(server) {
 
 async function main() {
 	const s3 = http.createServer(async (req, res) => {
-		const key = new URL(req.url, 'http://localhost').pathname;
+		const url = new URL(req.url, 'http://localhost');
+		const key = url.pathname;
+		if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
+			return res.writeHead(200, { 'Content-Type': 'application/xml' })
+				.end('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
+		}
 		const old = objects.get(key);
 		assert.match(req.headers.authorization, /^AWS4-HMAC-SHA256 /);
 		if (req.method === 'GET') {
@@ -361,6 +366,29 @@ async function main() {
 		assert.deepEqual(Buffer.from(await movedPhoto.arrayBuffer()),
 			objects.get(`/fixture/copa-tournaments/v1/photos/aurora/${photoVersion}.jpg`));
 		assert.equal((await post('photo', { photo: null }, session)).status, 401);
+		const temporary = await post('register', { name: 'Conta Duplicada QA', password: 'fixture only password' });
+		assert.equal(temporary.status, 200);
+		await page.getByRole('button', { name: 'Carregar contas para alteração' }).click();
+		await page.getByLabel('Conta atual').selectOption('nereu');
+		await page.getByRole('button', { name: 'Excluir conta', exact: true }).click();
+		await page.getByText('A conta está vinculada a torneios ou ao histórico de batalhas.', { exact: true }).waitFor();
+		assert.equal(await page.getByRole('button', { name: 'Confirmar exclusão' }).count(), 0);
+
+		await page.getByLabel('Conta atual').selectOption('contaduplicadaqa');
+		await page.getByRole('button', { name: 'Excluir conta', exact: true }).click();
+		const typedName = page.getByLabel('Digite o nickname da conta para excluir');
+		await typedName.fill('Conta Diferente');
+		await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
+		await page.getByText('Digite o nickname exatamente como aparece na prévia.', { exact: true }).waitFor();
+		assert(JSON.parse(objects.get(registryKey)).accounts.contaduplicadaqa);
+		await typedName.fill('Conta Duplicada QA');
+		await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
+		await page.getByText(/Conta Conta Duplicada QA excluída/).waitFor();
+		const registryAfterDelete = JSON.parse(objects.get(registryKey));
+		assert.equal(registryAfterDelete.accounts.contaduplicadaqa, undefined);
+		assert(registryAfterDelete.accounts.nereu);
+		assert.equal(registryAfterDelete.deletedNicknames.contaduplicadaqa.released, true);
+		assert([...objects.keys()].some(key => key.includes('/private/deletion-backups/contaduplicadaqa/')));
 		assert.deepEqual([...errors, ...viewer.errors], []);
 		console.log('Copa tournaments: permissions, photo crop/upload/removal, shared cache, cross-session updates, bracket corrections and persisted reload passed.');
 	} finally {
