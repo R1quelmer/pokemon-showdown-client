@@ -1,5 +1,6 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-30', text: 'Arraste seu Pokémon parceiro na prévia para ajustar sua posição.' },
 	{ date: '2026-11-30', text: 'Avatares publicados pela administração aparecem no perfil e no comando /avatar.' },
 	{ date: '2026-11-30', text: 'A administração pode redefinir senhas com um código de recuperação de uso único.' },
 	{ date: '2026-11-30', text: 'Editar perfil reúne avatar, parceiro, tamanho, cor do nickname e imagens.' },

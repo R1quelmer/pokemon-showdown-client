@@ -152,7 +152,7 @@ async function main() {
 			args: ['--no-sandbox'] });
 		await fs.mkdir(screenshots, { recursive: true });
 		async function pageAt(width, name, token) {
-			const context = await browser.newContext({ viewport: { width, height: width < 650 ? 1080 : 1180 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+			const context = await browser.newContext({ viewport: { width, height: width < 650 ? 1080 : 1180 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', hasTouch: width < 650 });
 			const page = await context.newPage();
 			const errors = [];
 			page.on('pageerror', error => errors.push(error.message));
@@ -429,6 +429,24 @@ async function main() {
 			await partner.getByRole('button', { name: 'Restaurar tamanho automático' }).click();
 			assert.equal(await slider.inputValue(), '100');
 			await slider.fill('140');
+			const box = await sprite.boundingBox();
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 - 120, { steps: 4 });
+			await page.mouse.up();
+			const offset = () => sprite.evaluate(el => getComputedStyle(el).translate);
+			assert.equal(await offset(), '16px -16px');
+			await slider.fill('120');
+			assert.equal(await offset(), '16px -16px');
+			await partner.getByRole('button', { name: 'Restaurar posição' }).click();
+			assert.equal(await offset(), '0px');
+			await slider.fill('140');
+			const resetBox = await sprite.boundingBox();
+			await page.mouse.move(resetBox.x + resetBox.width / 2, resetBox.y + resetBox.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(resetBox.x + resetBox.width / 2 + 12, resetBox.y + resetBox.height / 2 - 8);
+			await page.mouse.up();
+			assert.equal(await offset(), '12px -8px');
 			await profileEditor.getByLabel('HEX').fill('#8CF0BD');
 		};
 		const cosmeticsAreUnchanged = () => {
@@ -466,7 +484,7 @@ async function main() {
 		await saveProfile();
 		assert.equal(account().trainerCard.bio, 'Perfil salvo junto com as imagens');
 		assert.equal(account().avatar, 'marnie');
-		assert.deepEqual(account().partner, { species: 'scolipedemega', shiny: true, scale: 140 });
+		assert.deepEqual(account().partner, { species: 'scolipedemega', shiny: true, scale: 140, x: 12, y: -8 });
 		assert.equal(account().nicknameColor, '#8cf0bd');
 		assert.deepEqual(activeAvatarUpdates, ['marnie']);
 		await page.locator('.copa-trainer-duo [data-manual-scale="140"]').waitFor();
@@ -581,7 +599,7 @@ async function main() {
 		assert.equal(restoredPhoto.status, 200);
 		const fresh = (await (await post('trainer', { name: 'Aurora' }, viewerSession)).json()).trainer;
 		assert.equal(fresh.avatar, 'marnie');
-		assert.equal(fresh.partner.scale, 140);
+		assert.deepEqual([fresh.partner.scale, fresh.partner.x, fresh.partner.y], [140, 12, -8]);
 		assert.equal(fresh.nicknameColor, '#8cf0bd');
 		assert.deepEqual(Buffer.from(await restoredPhoto.arrayBuffer()),
 			objects.get(`/fixture/copa-tournaments/v1/photos/aurora/${version}.jpg`));
@@ -757,6 +775,16 @@ async function main() {
 			const [trainer, partner] = [...pair.children].map(element => element.getBoundingClientRect());
 			return Math.abs(trainer.bottom - partner.bottom) < 1;
 		}));
+		const touchSprite = duo.locator('.copa-partner-sprite');
+		await touchSprite.scrollIntoViewIfNeeded();
+		const touchBox = await touchSprite.boundingBox();
+		const partnerTouch = await member.page.context().newCDPSession(member.page);
+		const touchX = touchBox.x + touchBox.width / 2, touchY = touchBox.y + touchBox.height / 2;
+		await partnerTouch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: touchY }] });
+		await partnerTouch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX + 10, y: touchY - 12 }] });
+		await partnerTouch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		assert.equal(await touchSprite.evaluate(el => getComputedStyle(el).translate), '10px -12px');
+
 		await member.page.getByRole('button', { name: 'Salvar perfil' }).click();
 		await member.page.locator('#room-copatrainer-nereu .copa-trainer-duo img[src*="copa-avatar-sprite-qa"]').waitFor();
 		const deletion = { action: 'delete-avatar', id: edited.id, revision: edited.revision, currentName: edited.name };

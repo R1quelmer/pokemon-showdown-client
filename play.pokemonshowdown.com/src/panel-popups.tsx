@@ -424,7 +424,12 @@ function alignCopaProfilePair(frame: HTMLElement) {
 	pair.style.height = `${height}px`;
 	partner.style.marginLeft = `${offset - trainerWidth}px`;
 	const zoom = Math.min(1, 100 / baseWidth, 80 / baseHeight);
-	const fittedZoom = partner.dataset.manualScale ? Math.min(zoom, 100 / width, 86 / height) : zoom;
+	const x = Number(partner.style.getPropertyValue('--copa-partner-x'));
+	const y = Number(partner.style.getPropertyValue('--copa-partner-y'));
+	const extraWidth = 2 * Math.max(0, Math.min(5, x / 2));
+	const extraHeight = Math.max(0, -y / 2);
+	const fittedZoom = partner.dataset.manualScale || x || y ?
+		Math.min(zoom, 100 / (width + extraWidth), 86 / (height + extraHeight)) : zoom;
 	pair.style.transform = `translateX(-50%) scale(${fittedZoom})`;
 	pair.closest('.trainersprite')?.classList.add('copa-has-battle-partner');
 }
@@ -562,7 +567,11 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 	const portraitSize = wanMetagross ? (profile ? 132 : 48) : size;
 	const partnerScale = (COPA_PARTNER_SCALE[species.id] ?? 1) * (partner.scale ?? 100) / 100;
 	const spriteKey = `${url}:${partnerScale}`;
-	return <span class="copa-partner-sprite" data-manual-scale={partner.scale} key={spriteKey}>
+	const x = partner.x || 0, y = partner.y || 0;
+	return <span
+		class="copa-partner-sprite" data-manual-scale={partner.scale} key={spriteKey}
+		style={{ '--copa-partner-x': x, '--copa-partner-y': y }}
+	>
 		<img
 			key={spriteKey} src={url} alt={label} title={label} ref={element => {
 				if (!element) return;
@@ -641,7 +650,7 @@ function refreshCopaBattlePortrait(button: HTMLButtonElement) {
 		if (!profile || !button.isConnected || copaBattleProfiles.get(id) !== pending) return;
 		const partner = parseCopaPartner(profile.partner);
 		const displayAvatar = profile.avatar !== 'unknown' && profile.avatar || avatar;
-		const key = copaPairKey(displayAvatar, partner);
+		const key = `${copaPairKey(displayAvatar, partner)}:${partner?.x ?? 0}:${partner?.y ?? 0}`;
 		let state = copaBattlePortraits.get(button);
 		if (!state) {
 			state = { key: '', background: portrait.style.backgroundImage };
@@ -825,11 +834,44 @@ class CopaTrainerPanel extends PSRoomPanel {
 		species: string,
 		shiny: boolean,
 		scale?: number,
+		x?: number,
+		y?: number,
 		color: string,
 		partnerEdited: boolean,
 		colorEdited: boolean,
 	};
 	private resizingPartner = false;
+	private partnerDrag?: { pointer: number, left: number, top: number, x: number, y: number };
+
+	private startPartnerDrag = (event: PointerEvent) => {
+		const preview = event.currentTarget as HTMLElement;
+		if (event.button !== 0 || this.partnerDrag || !(event.target instanceof HTMLElement) ||
+			!event.target.closest('.copa-partner-sprite') || !this.draft || this.saving) return;
+		event.preventDefault();
+		preview.setPointerCapture(event.pointerId);
+		this.partnerDrag = {
+			pointer: event.pointerId, left: event.clientX, top: event.clientY,
+			x: this.draft.x || 0, y: this.draft.y || 0,
+		};
+	};
+
+	private movePartner = (event: PointerEvent) => {
+		const drag = this.partnerDrag;
+		if (drag?.pointer !== event.pointerId) return;
+		this.positionPartner(drag.x + event.clientX - drag.left, drag.y + event.clientY - drag.top);
+	};
+
+	private endPartnerDrag = (event: PointerEvent) => {
+		if (this.partnerDrag?.pointer === event.pointerId) this.partnerDrag = undefined;
+	};
+
+	private positionPartner(x: number, y: number) {
+		if (!this.draft || this.saving) return;
+		this.draft.x = Math.max(-2, Math.min(16, Math.round(x)));
+		this.draft.y = Math.max(-16, Math.min(8, Math.round(y)));
+		this.draft.partnerEdited = true;
+		this.forceUpdate();
+	}
 	private saving = false;
 	private preparingImages = new window.Set<'photo' | 'banner'>();
 	private error = '';
@@ -898,6 +940,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 		this.draft = {
 			bio: card?.bio || '', banner: card?.banner || '',
 			species: partner ? Dex.species.get(partner.species).name : '', shiny: !!partner?.shiny, scale: partner?.scale,
+			x: partner?.x, y: partner?.y,
 			color: copaNicknameHex(this.trainer.nicknameColor) || '', partnerEdited: false, colorEdited: false,
 		};
 		this.error = '';
@@ -956,7 +999,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 		if (!this.draft?.species.trim()) return;
 		const species = Dex.species.get(this.draft.species.trim());
 		if (species.exists) {
-			return { species: species.id, shiny: this.draft.shiny, scale: this.draft.scale };
+			return { species: species.id, shiny: this.draft.shiny, scale: this.draft.scale, x: this.draft.x, y: this.draft.y };
 		}
 	}
 
@@ -966,7 +1009,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 			`${window.CopaAccounts!.photoURL(this.userid())}?v=${encodeURIComponent(revision)}` : draft.photo || '';
 		const partner = this.draftPartner();
 		const avatar = draft.avatar || (this.trainer?.avatar !== 'unknown' ? this.trainer!.avatar : String(PS.user.avatar));
-		const editPartner = (changes: Partial<Pick<typeof draft, 'species' | 'shiny' | 'scale'>>) => {
+		const editPartner = (changes: Partial<Pick<typeof draft, 'species' | 'shiny' | 'scale' | 'x' | 'y'>>) => {
 			Object.assign(draft, changes, { partnerEdited: true });
 			this.forceUpdate();
 		};
@@ -1003,7 +1046,10 @@ class CopaTrainerPanel extends PSRoomPanel {
 								this.forceUpdate();
 							}}
 						>Redimensionar parceiro</button>
-						<button type="button" class="button" onClick={() => editPartner({ species: '', scale: undefined })}>
+						<button
+							type="button" class="button"
+							onClick={() => editPartner({ species: '', scale: undefined, x: undefined, y: undefined })}
+						>
 							Remover parceiro
 						</button>
 					</div>}
@@ -1018,10 +1064,19 @@ class CopaTrainerPanel extends PSRoomPanel {
 							Restaurar tamanho automático
 						</button>
 					</div>}
-					<div class="copa-profile-sprites copa-editor-duo" key={copaPairKey(avatar, partner)}>
+					<div
+						class="copa-profile-sprites copa-editor-duo" key={copaPairKey(avatar, partner)}
+						onPointerDown={this.startPartnerDrag} onPointerMove={this.movePartner}
+						onPointerUp={this.endPartnerDrag} onPointerCancel={this.endPartnerDrag}
+						onLostPointerCapture={this.endPartnerDrag}
+					>
 						<CopaPresenceAvatar name={this.trainer!.name} avatar={avatar} profile size={76} />
 						<CopaPartnerSprite partner={partner} profile size={76} trainer={this.userid()} />
 					</div>
+					{partner && <div class="copa-trainer-actions">
+						<span>Arraste o Pokémon para ajustar a posição.</span>
+						<button type="button" class="button" onClick={() => this.positionPartner(0, 0)}>Restaurar posição</button>
+					</div>}
 				</section>
 				<CopaNicknameColorPicker
 					choice={draft.color} choose={choice => {

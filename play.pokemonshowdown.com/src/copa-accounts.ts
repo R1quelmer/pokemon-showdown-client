@@ -22,7 +22,7 @@ interface Session {
 	expires: number;
 }
 interface CopaProfilePokemon { species: string; shiny: boolean }
-export interface CopaPartner extends CopaProfilePokemon { scale?: number }
+export interface CopaPartner extends CopaProfilePokemon { scale?: number; x?: number; y?: number }
 export interface CopaProfileCosmetics {
 	avatar?: string;
 	partner?: CopaPartner | null;

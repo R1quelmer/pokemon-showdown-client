@@ -777,3 +777,16 @@ html.copa-rinha .copa-compact-profile:has(.copa-directory-pair [data-manual-scal
   html.copa-rinha .copa-trainer-header:has(.copa-manual-duo) {grid-template-columns:minmax(0,1fr)}
   html.copa-rinha .copa-manual-duo {justify-content:flex-start}
 }
+
+html.copa-rinha .copa-profile-sprites .copa-partner-sprite {
+  translate:calc(var(--copa-partner-x, 0) * 1px) calc(var(--copa-partner-y, 0) * 1px);
+}
+html.copa-rinha .copa-editor-duo {padding:16px 16px 8px 0;user-select:none}
+html.copa-rinha .copa-editor-duo .copa-partner-sprite {cursor:grab;touch-action:none}
+html.copa-rinha .copa-editor-duo .copa-partner-sprite img {pointer-events:none}
+html.copa-rinha .copa-directory-pair .copa-partner-sprite {
+  translate:calc(var(--copa-partner-x, 0) * .36px) calc(var(--copa-partner-y, 0) * .36px);
+}
+html.copa-rinha .copa-battle-pair .copa-partner-sprite {
+  translate:clamp(-2px, calc(var(--copa-partner-x, 0) * .5px), 5px) clamp(-8px, calc(var(--copa-partner-y, 0) * .5px), 0px);
+}

@@ -37,9 +37,11 @@ export interface CopaPresenceSnapshot {
 export function parseCopaPartner(input: unknown): CopaPartner | undefined {
 	const value = input as Partial<CopaPartner> | undefined;
 	if (typeof value?.species === 'string' && /^[a-z0-9]{1,32}$/.test(value.species) && typeof value.shiny === 'boolean') {
-		const { scale } = value;
+		const { scale, x, y } = value;
 		return {
 			species: value.species, shiny: value.shiny,
+			...(typeof x === 'number' && Number.isInteger(x) && x >= -2 && x <= 16 ? { x } : {}),
+			...(typeof y === 'number' && Number.isInteger(y) && y >= -16 && y <= 8 ? { y } : {}),
 			...(typeof scale === 'number' && Number.isInteger(scale) && scale >= 50 && scale <= 150 ? { scale } : {}),
 		};
 	}
