@@ -434,6 +434,18 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 	const path = new URL(image.src).pathname;
 	const key = path.replace(/^.*\/sprites\//, '').replace(/^.*\/(partner-za|profile-partners)\//, '$1/')
 		.replace(/^\/assets\/copa-rinha\/avatars\//, 'copa-avatars/');
+	const frame = image.parentElement;
+	if (frame && partnerScale !== 1) {
+		frame.dataset.partnerScale = String(partnerScale);
+		const fallbackSize = frame.parentElement?.classList.contains('copa-battle-pair') ? 48 : size;
+		const scaledSize = fallbackSize * partnerScale;
+		frame.style.setProperty('--copa-partner-fallback-size', `${scaledSize}px`);
+		// The normal Blaziken PNG has 10 transparent rows at the bottom of its 96px canvas.
+		if (key === 'gen5/blaziken.png') {
+			frame.style.setProperty('--copa-partner-fallback-top', `${scaledSize * 10 / 96}px`);
+		}
+	}
+
 	copaProfileCrops ||= window.fetch('/assets/copa-rinha/profile-crops.json').then(response => (
 		response.ok ? response.json() as Promise<Record<string, CopaSpriteCrop>> : Promise.reject(new Error('Sprite crops'))
 	)).catch(() => {
@@ -442,7 +454,6 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 	});
 	void copaProfileCrops.then(crops => {
 		const crop = crops[key];
-		const frame = image.parentElement;
 		if (!frame || !image.isConnected || new URL(image.src).pathname !== path) return;
 		if (!crop) {
 			image.dataset.profileFit = 'unavailable';
@@ -450,7 +461,6 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 		}
 		const [width, height, left, right, top, bottom, rows] = crop;
 		const scale = size * partnerScale / Math.max(width, height);
-		if (partnerScale !== 1) frame.dataset.partnerScale = String(partnerScale);
 		frame.style.width = `${(right - left) * scale}px`;
 		frame.style.height = `${(bottom - top) * scale}px`;
 		image.style.width = `${width * scale}px`;

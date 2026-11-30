@@ -581,14 +581,14 @@ html.copa-rinha .copa-battle-pair {
   position:absolute;left:50%;bottom:0;width:max-content;transform:translateX(-50%);
   transform-origin:center bottom;
 }
-html.copa-rinha .copa-battle-pair:not([style]) :is(.copa-online-avatar,.copa-partner-sprite) {
+html.copa-rinha .copa-battle-pair:not([style]) :is(.copa-online-avatar,.copa-partner-sprite:not([data-partner-scale])) {
   width:48px!important;height:64px!important;
 }
-html.copa-rinha .copa-battle-pair:not([style]) img {
+html.copa-rinha .copa-battle-pair:not([style]) :is(.copa-online-avatar,.copa-partner-sprite:not([data-partner-scale])) img {
   width:100%!important;height:100%!important;inset:0!important;
 }
 html.copa-rinha .copa-battle-pair:not([style]) .copa-online-avatar:has(img:not([hidden])) {color:transparent}
-html.copa-rinha .copa-battle-pair:not([style]) .copa-partner-sprite {height:48px!important}
+html.copa-rinha .copa-battle-pair:not([style]) .copa-partner-sprite:not([data-partner-scale]) {height:48px!important}
 html.copa-rinha .copa-battle-pair .copa-partner-missing small {font-size:8px}
 html.copa-rinha .copa-battle-avatar-link {z-index:1}
 html.copa-rinha .copa-private-training-count {display:block;font-size:10px;line-height:1.1}
@@ -598,6 +598,13 @@ html.copa-rinha .copa-compact-profile:has(.copa-directory-pair) {grid-template-c
 html.copa-rinha .copa-compact-profile .copa-directory-pair .copa-online-avatar,
 html.copa-rinha .copa-compact-profile .copa-directory-pair .copa-online-avatar img {width:40px;height:40px}
 html.copa-rinha .copa-compact-profile .copa-directory-pair .copa-partner-sprite img {width:38px;height:38px}
+
+html.copa-rinha .copa-partner-sprite[data-partner-scale]:not([data-profile-tight]) {
+  width:var(--copa-partner-fallback-size);height:var(--copa-partner-fallback-size);
+}
+html.copa-rinha .copa-partner-sprite[data-partner-scale]:not([data-profile-tight]) img {
+  width:100%;height:100%;top:var(--copa-partner-fallback-top,0px);object-position:center bottom;
+}
 
 html.copa-rinha .copa-trainer {
   box-sizing:border-box;max-width:860px;margin:16px auto;padding:0 14px 24px;color:#e8f1fb;container-type:inline-size;
