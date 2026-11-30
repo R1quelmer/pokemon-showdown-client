@@ -53,6 +53,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				ws.onMessage(raw => {
 					const msg = String(raw);
 					messages.push(msg);
+					if (msg.trim() === '|/cmd copaavatars') ws.send('|queryresponse|copaavatars|["marnie","oguri-cap"]');
 					if (msg.endsWith('/cmd userdetails bob')) ws.send('|queryresponse|userdetails|' +
 						JSON.stringify({userid:'bob', name:'Bob', avatar:'ethan', rooms:{lobby:{}}}));
 					if (msg.includes('/trn Alice')) ws.send('|updateuser| Alice|1|oguri-cap');
@@ -73,23 +74,19 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 					]}});
 					if (action === 'save-profile') {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
-						const changes = route.request().postDataJSON().card;
-							assert.deepEqual(Object.keys(changes).sort(), ['banner','bio']);
-							card = {...card, ...changes};
+						const { card: changes, nicknameColor: color } = route.request().postDataJSON();
+						assert.deepEqual(Object.keys(changes).sort(), ['banner','bio']);
+						card = {...card, ...changes};
+						if (color !== undefined) nicknameColor = color;
 						return route.fulfill({json:{card}});
 					}
 					if (action === 'trainer' && route.request().postDataJSON().name !== 'alice') {
 						return route.fulfill({json:{trainer:null}});
 					}
 					if (action === 'trainer') return route.fulfill({json:{trainer:{
-						...member, registeredAt:'2026-11-19T20:00:00Z', badges:badgesForAlice, card,
+						...member, registeredAt:'2026-11-19T20:00:00Z', badges:badgesForAlice, card, nicknameColor,
 						stats:{total:12,wins:8,losses:3},
 					}}});
-					if (action === 'nickname-color') {
-						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
-						nicknameColor = route.request().postDataJSON().color;
-						return route.fulfill({json:{nicknameColor}});
-					}
 					if (action === 'profile') return route.fulfill({json:{member:{...member,nicknameColor}}});
 					return route.fulfill({json:{name:'Alice',token:'a'.repeat(43),expires:Date.now()+86400000}});
 				}
@@ -130,11 +127,16 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				await popup.waitFor({state:'hidden'});
 			}
 			await page.locator('button[data-href="options"]:visible').last().click();
-			await page.getByRole('button',{name:'Cor do nickname',exact:true}).click();
-			const colors = page.locator('#room-copanicknamecolor');
+			const settings = page.locator('#room-options');
+			for (const name of ['Avatar...', 'Pokémon parceiro', 'Cor do nickname']) {
+				assert.equal(await settings.getByRole('button', { name, exact:true }).count(), 0);
+			}
+			await settings.getByRole('button', { name:'Meu perfil' }).click();
+			await trainer.getByRole('button', { name:'Editar perfil' }).click();
+			const colors = editor.getByRole('region', { name:'Cor do nickname' });
 			const hex = colors.getByLabel('HEX');
 			await hex.fill('#101d30');
-			assert(await colors.getByRole('button',{name:'Salvar',exact:true}).isDisabled());
+			assert(await editor.getByRole('button',{name:'Salvar perfil',exact:true}).isDisabled());
 			await colors.getByRole('button',{name:'Restaurar padrão do Showdown'}).click();
 			assert.equal(await hex.inputValue(),'');
 			const wheel = colors.locator('.copa-color-wheel');
@@ -145,8 +147,9 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			await hex.fill('#8CF0BD');
 			await capture('seletor-cores', colors);
 			assert.equal(await colors.locator('.copa-color-preview').evaluate(el=>getComputedStyle(el).color),'rgb(140, 240, 189)');
-			await colors.getByRole('button',{name:'Salvar',exact:true}).click();
-			await colors.waitFor({state:'hidden'});
+			await editor.getByRole('button',{name:'Salvar perfil',exact:true}).click();
+			await editor.waitFor({state:'hidden'});
+			await popup.waitFor();
 			assert.equal(nicknameColor,'#8cf0bd');
 			await page.evaluate(() => PS.closeAllPopups());
 			await home.locator('a[href="copamembers"]').click();

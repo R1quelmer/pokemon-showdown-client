@@ -1,5 +1,6 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-30', text: 'Editar perfil reúne avatar, parceiro, tamanho, cor do nickname e imagens.' },
 	{ date: '2026-11-30', text: 'Edite a foto de torneio e o fundo com recorte interativo e salve junto com a biografia.' },
 	{ date: '2026-11-30', text: 'As campanhas ganharam a aba Legado, e os replays agora ficam na Visão geral do perfil.' },
 	{ date: '2026-11-30', text: 'O sprite do Mega Scolipede shiny foi corrigido.' },

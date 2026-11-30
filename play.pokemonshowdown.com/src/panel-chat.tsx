@@ -6,6 +6,7 @@
  */
 
 import preact from "../js/lib/preact";
+import { copaAvatarCatalog } from "./copa-online";
 import type { PSSubscription } from "./client-core";
 import { PS, PSRoom, type RoomOptions, type RoomID, type Team, Config } from "./client-main";
 import { PSView, PSPanelWrapper, PSRoomPanel, ReconnectTimer } from "./panels";
@@ -44,8 +45,6 @@ export class ChatRoom extends PSRoom {
 	challengeMenuOpen = false;
 	initialSlash = false;
 	textEntry: ChatTextEntry | null = null;
-	copaAvatarDraft = false;
-	private copaAvatarHintShown = false;
 	challenging: Challenge | null = null;
 	/** True after challenge send/accept before server acknowledgement */
 	teamSent: string | null = null;
@@ -72,16 +71,6 @@ export class ChatRoom extends PSRoom {
 		if (options.args?.initialSlash) this.initialSlash = true;
 		this.updateTarget(this.pmTarget);
 		this.connect();
-	}
-	prepareCopaAvatar() {
-		this.copaAvatarDraft = true;
-		if (!this.copaAvatarHintShown) {
-			this.copaAvatarHintShown = true;
-			this.add('|html|<div class="chat message"><small>Complete o comando com o nome do sprite. ' +
-				'<a href="https://play.pokemonshowdown.com/sprites/trainers/" target="_blank" rel="noopener">' +
-				'Lista de avatares</a></small></div>', true);
-		}
-		this.textEntry?.applyCopaAvatarDraft();
 	}
 
 	override connect() {
@@ -986,10 +975,9 @@ export class ChatTextEntry extends preact.Component<{
 			if (this.avatarCatalog?.userid !== userid) {
 				const catalog = { userid, names: [] as string[] };
 				this.avatarCatalog = catalog;
-				void PS.mainmenu.makeQuery('copaavatars').then((names: unknown) => {
+				void copaAvatarCatalog().then(names => {
 					if (this.avatarCatalog !== catalog || !this.base) return;
-					catalog.names = Array.isArray(names) ? names.filter((name): name is string =>
-						typeof name === 'string' && /^#?[a-z0-9][a-z0-9.-]*$/.test(name)) : [];
+					catalog.names = names;
 					if (this.avatarQuery) this.updateAvatarSuggestions();
 				});
 			}
@@ -1012,7 +1000,7 @@ export class ChatTextEntry extends preact.Component<{
 
 	override componentDidMount() {
 		this.subscription = PS.user.subscribe(() => {
-			this.forceUpdate(() => this.applyCopaAvatarDraft());
+			this.forceUpdate();
 		});
 		const textbox = this.base!.querySelector<HTMLElement>('textarea[name=message], pre, input[name=url]')!;
 		if (textbox.tagName === 'TEXTAREA' || textbox.tagName === 'INPUT') {
@@ -1032,29 +1020,6 @@ export class ChatTextEntry extends preact.Component<{
 			this.setValue('/', 1);
 		}
 		this.props.room.textEntry = this;
-		this.applyCopaAvatarDraft();
-	}
-	override componentDidUpdate() {
-		this.applyCopaAvatarDraft();
-	}
-	applyCopaAvatarDraft() {
-		const room = this.props.room;
-		const input = this.miniedit?.element || this.textbox;
-		if (!room.copaAvatarDraft || !input || !PS.user.named || room.connected !== true || PS.room !== room ||
-			input.classList.contains('disabled') || !input.getClientRects().length) return;
-		room.copaAvatarDraft = false;
-		const command = '/avatar ';
-		PSView.scrollToRoom();
-		input.focus({ preventScroll: true });
-		this.setValue(command, command.length);
-		this.updateAvatarSuggestions();
-		requestAnimationFrame(() => {
-			// Room autofocus can run after the composer updates and select the entire textarea.
-			if (PS.room === room && input.isConnected && this.getValue() === command) {
-				input.focus({ preventScroll: true });
-				this.setSelection(command.length, command.length);
-			}
-		});
 	}
 
 	override componentWillUnmount() {

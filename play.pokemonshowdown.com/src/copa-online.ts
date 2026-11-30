@@ -37,9 +37,20 @@ export interface CopaPresenceSnapshot {
 export function parseCopaPartner(input: unknown): CopaPartner | undefined {
 	const value = input as Partial<CopaPartner> | undefined;
 	if (typeof value?.species === 'string' && /^[a-z0-9]{1,32}$/.test(value.species) && typeof value.shiny === 'boolean') {
-		return { species: value.species, shiny: value.shiny };
+		const { scale } = value;
+		return {
+			species: value.species, shiny: value.shiny,
+			...(typeof scale === 'number' && Number.isInteger(scale) && scale >= 50 && scale <= 150 ? { scale } : {}),
+		};
 	}
 	return undefined;
+}
+
+export function copaAvatarCatalog(): Promise<string[]> {
+	return PS.mainmenu.makeQuery('copaavatars').then((names: unknown) => (
+		Array.isArray(names) ? names.filter((name): name is string =>
+			typeof name === 'string' && /^#?[a-z0-9][a-z0-9.-]{0,79}$/.test(name)) : []
+	));
 }
 
 interface CopaMember {
@@ -178,6 +189,7 @@ export const CopaRinhaPresence = new class {
 		this.snapshot = snapshot;
 		this.state = snapshot ? 'ready' : 'unavailable';
 		this.notify();
+		if (snapshot) document.dispatchEvent(new Event('copa-presence-updated'));
 		if (!requestedMembers && PS.rooms['copamembers']) this.refresh();
 	}
 	disconnect() {

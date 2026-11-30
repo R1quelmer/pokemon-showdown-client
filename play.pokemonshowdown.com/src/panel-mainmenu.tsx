@@ -624,14 +624,14 @@ function CopaNews() {
 		</section>
 		<section class="newsentry">
 			<h4>Personalize seu avatar</h4>
-			<p>Entre no Lobby e utilize o comando <code>/avatar nome-do-sprite</code>.</p>
+			<p>Escolha um sprite em Editar perfil. O comando <code>/avatar nome-do-sprite</code> também está disponível.</p>
 			<p><a href="https://play.pokemonshowdown.com/sprites/trainers/" target="_blank" rel="noopener">
 				Lista de avatares disponíveis
 			</a></p>
 		</section>
 		<section class="newsentry">
 			<h4>Pokémon parceiro</h4>
-			<p>Escolha seu Pokémon parceiro nas configurações. Ele aparece ao lado do seu treinador no perfil.</p>
+			<p>Escolha seu Pokémon parceiro em Editar perfil. Ele aparece ao lado do seu treinador no perfil.</p>
 		</section>
 		<section class="newsentry">
 			<h4>Treinamento contra bots</h4>

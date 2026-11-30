@@ -106,19 +106,22 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 				const url = route.request().url();
 				if (url.startsWith('https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/')) {
 					const data = route.request().postDataJSON();
-					if (url.endsWith('/partner')) {
+					if (url.endsWith('/save-profile')) {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
 						partner = data.partner;
-						return route.fulfill({json: {partner}});
+						return route.fulfill({json: {card:data.card, photoVersion:null}});
 					}
 					if (url.endsWith('/trainer')) {
-						const trainer = data.name === 'wan' ? {...wan, badges:[]} : null;
+						const trainer = data.name === 'wan' ? {...wan, badges:[]} :
+							data.name === 'alice' ? {...members[3], partner, badges:[]} : null;
 						return route.fulfill({json:{trainer}});
 					}
 					if (url.endsWith('/profile')) {
 						if (data.name.toLowerCase() === 'wan') return route.fulfill({json:{member:wan}});
 						const row = members.find(member => member.name.toLowerCase() === data.name.toLowerCase());
-						return route.fulfill({json: {member: row ? {...row, partner: row.name === 'Alice' ? partner : {species:'sylveon',shiny:false}} : null}});
+						const avatar = fixture.battleAvatars?.[row?.name] || row?.avatar;
+						const member = row ? {...row, avatar, partner: row.name === 'Alice' ? partner : {species:'sylveon',shiny:false}} : null;
+						return route.fulfill({json:{member}});
 					}
 					if (data.name) accountName = data.name;
 					return route.fulfill({json: {name: accountName, token: 'a'.repeat(43), expires: Date.now() + 30 * 86400000}});
@@ -231,8 +234,8 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 			await page.waitForFunction(() => PS.connection.connected && PS.user.name === 'Alice' && !PS.user.loggingIn);
 			await page.clock.fastForward(15050);
 			await list.locator('[data-href="copatrainer-carla"]').waitFor({state: 'visible'});
-			await page.evaluate(() => { PS.closePopupsAbove(null); PS.join('options'); });
-			await page.getByRole('button', {name: 'Pokémon parceiro'}).click();
+			await page.evaluate(() => { PS.closePopupsAbove(null); PS.join('copatrainer-alice'); });
+			await page.getByRole('button', {name: 'Editar perfil'}).click();
 			const settings = page.locator('.copa-partner-picker');
 			const species = settings.getByRole('combobox', {name: 'Espécie ou forma'});
 			await species.fill('Greninja-Mega');
@@ -241,15 +244,15 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 			assert((await mega.getAttribute('src')).endsWith('/partner-za/greninjamega-shiny.png'));
 			await assertSpriteElementsLoaded(page, '.copa-partner-picker .copa-partner-sprite img');
 			await species.fill('Rotom-Wash');
-						await settings.getByRole('button', {name:'Salvar'}).click();
+						await page.getByRole('button', {name:'Salvar perfil'}).click();
 			await settings.waitFor({state:'hidden'});
 			assert.deepEqual(partner, {species:'rotomwash', shiny:true});
-			await page.evaluate(() => { PS.closePopupsAbove(null); PS.join('options'); });
-			await page.getByRole('button', {name: 'Pokémon parceiro'}).click();
+			await page.evaluate(() => { PS.closePopupsAbove(null); PS.join('copatrainer-alice'); });
+			await page.getByRole('button', {name: 'Editar perfil'}).click();
 			await species.waitFor();
 			await page.waitForFunction(() => document.querySelector('.copa-partner-picker input[type=text]')?.value === 'Rotom-Wash');
 			assert(await settings.getByRole('checkbox', {name:'Shiny'}).isChecked());
-			await settings.getByRole('button', {name:'Cancelar'}).click();
+			await page.getByRole('button', {name:'Cancelar',exact:true}).click();
 			fixture.members = members.map(member => member.name === 'Alice' ? {...member, partner} : member);
 			await page.evaluate(() => {
 				PS.closePopupsAbove(null);
@@ -415,6 +418,7 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 			await battleLink.click();
 			await page.waitForFunction(id => !!PS.rooms[id], publicBattle);
 			if ([1440,390].includes(width)) {
+				fixture.battleAvatars = { Alice:'oguri-cap', Bob:'lucas' };
 				await page.evaluate(id => {
 					PS.prefs.set('mute', true);
 					PS.prefs.set('noanim', true);
@@ -482,6 +486,20 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 					}
 				}
 
+				const localPair = pairs.filter({has:page.locator('img[src$="/oguri-cap.png"]')});
+				const autoHeight = (await localPair.locator('.copa-partner-sprite').boundingBox()).height;
+				partner = {...partner, scale:150};
+				await page.evaluate(() => document.dispatchEvent(new CustomEvent('copa-profile-saved', {detail:'alice'})));
+				const enlargedPartner = localPair.locator('[data-manual-scale="150"][data-profile-tight]');
+				await enlargedPartner.waitFor();
+				assert((await enlargedPartner.boundingBox()).height > autoHeight);
+				assert(await localPair.evaluate(node => {
+					const rail = node.closest('.trainer').getBoundingClientRect();
+					const [a, b] = Array.from(node.children).map(child => child.getBoundingClientRect());
+					return a.left >= rail.left - 1 && b.right <= rail.right + 1 && Math.abs(a.bottom - b.bottom) < 2;
+				}));
+				partner = {species:'sylveon',shiny:false};
+
 				await page.evaluate(id => {
 					window.previousCopaBattle = PS.rooms[id].battle;
 					window.previousCopaConnection = PS.connection;
@@ -504,10 +522,12 @@ print(json.dumps({"gap": gap, "baseDelta": abs(a.getbbox()[3] - b.getbbox()[3]),
 				await page.route('**/sprites/trainers/qa-no-crop.png', async route => route.fulfill({
 					contentType:'image/png', body:await loadSprite('trainers/marnie.png'),
 				}));
+				fixture.battleAvatars.Bob = 'unknown';
 				await page.evaluate(id => {
 					PS.closePopupsAbove(null);
 					const battle = PS.rooms[id].battle;
 					battle.farSide.setAvatar('qa-no-crop');
+					document.dispatchEvent(new CustomEvent('copa-profile-saved', {detail:'bob'}));
 					battle.scene.updateSidebars();
 				},publicBattle);
 				const fallback = pairs.filter({has:page.locator('img[src$="/qa-no-crop.png"]')});

@@ -21,9 +21,15 @@ interface Session {
 	token: string;
 	expires: number;
 }
-export interface CopaPartner { species: string; shiny: boolean }
+interface CopaProfilePokemon { species: string; shiny: boolean }
+export interface CopaPartner extends CopaProfilePokemon { scale?: number }
+export interface CopaProfileCosmetics {
+	avatar?: string;
+	partner?: CopaPartner | null;
+	nicknameColor?: string | null;
+}
 export interface CopaCampaignCrop { x: number; y: number; zoom: number }
-export interface CopaCampaignPokemon extends CopaPartner { nickname: string; crop: CopaCampaignCrop }
+export interface CopaCampaignPokemon extends CopaProfilePokemon { nickname: string; crop: CopaCampaignCrop }
 export interface CopaCampaign {
 	id: string;
 	revision: string;
@@ -40,7 +46,7 @@ export type CopaRegion = typeof COPA_REGIONS[number];
 export interface CopaTrainerCard {
 	bio: string;
 	region: CopaRegion | '';
-	dreamTeam: (CopaPartner | null)[];
+	dreamTeam: (CopaProfilePokemon | null)[];
 	banner: string;
 }
 export interface CopaTrainer extends CopaProfile {
@@ -117,27 +123,18 @@ export const CopaAccounts = new class {
 		if (!session || !this.ownsProfile(name)) throw new Error('Entre com a conta dona deste histórico.');
 		return (await this.request('edit-campaign-history', { name, action, campaign }, session.token)).campaigns;
 	}
-	async saveTrainer(card: Pick<CopaTrainerCard, 'bio' | 'banner'>, photo?: string | null):
-	Promise<{ card: CopaTrainerCard, photoVersion: string | null }> {
+	async saveTrainer(
+		card: Pick<CopaTrainerCard, 'bio' | 'banner'>, photo: string | null | undefined, cosmetics: CopaProfileCosmetics
+	):
+		Promise<{ card: CopaTrainerCard, photoVersion: string | null }> {
 		const session = this.read();
 		if (!session || !this.ownsProfile(session.name)) throw new Error('Entre com sua conta Copa Rinha.');
-		const result = await this.request('save-profile', { card, photo }, session.token);
-		if (photo !== undefined) window.CopaRinhaPresence?.refresh();
-		return result;
-	}
-	async saveNicknameColor(color: string | null) {
-		const session = this.read();
-		if (!session || !this.ownsProfile(session.name)) throw new Error('Entre com sua conta Copa Rinha.');
-		await this.request('nickname-color', { color }, session.token);
-		window.CopaRinhaPresence?.refresh();
-	}
-	async savePartner(partner: CopaPartner | null) {
-		const session = this.read();
-		if (!Config.copaRinhaLocalNames || !session || toID(session.name) !== PS.user.userid) {
-			throw new Error('Entre com sua conta Copa Rinha para salvar o parceiro.');
+		const result = await this.request('save-profile', { card, photo, ...cosmetics }, session.token);
+		if (this.ownsProfile(session.name)) {
+			window.CopaRinhaPresence?.refresh();
+			document.dispatchEvent(new CustomEvent('copa-profile-saved', { detail: toID(session.name) }));
 		}
-		await this.request('partner', { partner }, session.token);
-		window.CopaRinhaPresence?.refresh();
+		return result;
 	}
 
 	async resume() {

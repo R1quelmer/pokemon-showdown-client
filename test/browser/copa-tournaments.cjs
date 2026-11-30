@@ -98,6 +98,16 @@ async function main() {
 		});
 		delete process.env.RENDER;
 		global.Config = { copaRinhaSingleFormat: true };
+		const activeAvatarUpdates = [];
+		const activeUser = { connected: true, connections: [{ hasCopaSession: user => user === activeUser }],
+			update() { activeAvatarUpdates.push(this.avatar); } };
+		global.Users = {
+			getExact: id => id === 'aurora' && activeUser.connected ? activeUser : undefined,
+			connections: new Map(),
+			isTrusted: () => false,
+			Avatars: { canUse: (_id, avatar) => ['marnie', 'oguri-cap'].includes(avatar) ? avatar : null },
+		};
+		activeUser.games = new Set();
 		const accountModule = path.join(serverRoot, 'dist/server/copa-accounts.js');
 		web = http.createServer(async (req, res) => {
 			// Reload both modules when testing a new service instance, retaining the S3 fixture.
@@ -154,6 +164,9 @@ async function main() {
 			}, { name, token });
 			await page.routeWebSocket(/^wss:\/\/copa-rinha-showdown\.onrender\.com(?::443)?\/showdown\/websocket$/, ws => {
 				ws.send(`|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| ${name}|1|1`);
+				ws.onMessage(raw => {
+					if (String(raw).trim() === '|/cmd copaavatars') ws.send('|queryresponse|copaavatars|["marnie","oguri-cap"]');
+				});
 			});
 			await page.route('**/*', async route => {
 				const url = new URL(route.request().url());
@@ -206,8 +219,8 @@ async function main() {
 		}
 		const { page, errors } = await pageAt(1440, 'Aurora', session);
 		const viewer = await pageAt(390, 'Nereu', viewerSession);
-		async function assertNicknameColors(table) {
-			for (const [id, custom] of [['aurora', colors[0]], ['luna', null]]) {
+		async function assertNicknameColors(table, auroraColor = colors[0]) {
+			for (const [id, custom] of [['aurora', auroraColor], ['luna', null]]) {
 				const link = page.locator(`${table} a[href="copatrainer-${id}"]`).first();
 				await link.waitFor();
 				const expected = await page.evaluate(({ id, custom }) => {
@@ -389,16 +402,53 @@ async function main() {
 			const preview = page.getByLabel('Prévia do cabeçalho');
 			assert.match(await preview.evaluate(el => el.style.backgroundImage), /linear-gradient.*data:image/);
 		};
+		const chooseCosmetics = async () => {
+			const avatar = profileEditor.getByRole('region', { name: 'Avatar', exact: true });
+			await avatar.getByRole('button', { name: 'Escolher avatar' }).click();
+			await avatar.getByLabel('Pesquisar avatar').fill('marn');
+			await avatar.getByRole('button', { name: 'marnie', exact: true }).click();
+			const partner = profileEditor.getByRole('region', { name: 'Pokémon parceiro' });
+			await partner.getByLabel('Espécie ou forma').fill('Scolipede-Mega');
+			await partner.getByLabel('Shiny').check();
+			await partner.getByRole('button', { name: 'Redimensionar parceiro' }).click();
+			const slider = partner.getByRole('slider');
+			const sprite = partner.locator('.copa-partner-sprite');
+			await slider.fill('50');
+			await sprite.locator('img').evaluate(img => img.decode());
+			await page.waitForFunction(() => document.querySelector('.copa-editor-duo .copa-partner-sprite').dataset.profileTight);
+			const small = (await sprite.boundingBox()).height;
+			const trainerBefore = (await partner.locator('.copa-online-avatar').boundingBox()).height;
+			await slider.fill('150');
+			await page.waitForFunction(() => document.querySelector('.copa-editor-duo .copa-partner-sprite').dataset.profileTight);
+			const large = (await sprite.boundingBox()).height;
+			assert(Math.abs(large / small - 3) < 0.03);
+			assert.equal((await partner.locator('.copa-online-avatar').boundingBox()).height, trainerBefore);
+			await partner.getByRole('button', { name: 'Restaurar tamanho automático' }).click();
+			assert.equal(await slider.inputValue(), '100');
+			await slider.fill('140');
+			await profileEditor.getByLabel('HEX').fill('#8CF0BD');
+		};
+		const cosmeticsAreUnchanged = () => {
+			assert.equal(account().avatar, undefined);
+			assert.equal(account().partner, undefined);
+			assert.equal(account().nicknameColor, colors[0]);
+			assert.deepEqual(activeAvatarUpdates, []);
+		};
+		await chooseCosmetics();
 		await choosePhoto();
 		await setBanner();
 		await profileEditor.getByLabel('Biografia').fill('Rascunho para descartar');
 		assert.equal(account().photoVersion, undefined);
 		assert.equal(account().trainerCard, undefined);
+		cosmeticsAreUnchanged();
 		await profileEditor.getByRole('button', { name: 'Cancelar', exact: true }).click();
 		await profileEditor.waitFor({ state: 'hidden' });
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
 		assert.equal(await profileEditor.getByLabel('Biografia').inputValue(), '');
 		assert.equal(await profileEditor.getByAltText('Prévia da foto de torneio').count(), 0);
+		assert.equal(await profileEditor.getByLabel('Espécie ou forma').inputValue(), '');
+		assert.equal(await profileEditor.getByLabel('HEX').inputValue(), colors[0]);
+		await chooseCosmetics();
 		await choosePhoto();
 		await setBanner();
 		await profileEditor.getByLabel('Biografia').fill('Perfil salvo junto com as imagens');
@@ -407,10 +457,20 @@ async function main() {
 		await profileEditor.getByRole('alert').waitFor();
 		assert.equal(account().trainerCard, undefined);
 		assert.equal(account().photoVersion, undefined);
+		cosmeticsAreUnchanged();
 		assert.equal(await profileEditor.getByLabel('Biografia').inputValue(), 'Perfil salvo junto com as imagens');
 		rejectProfilePhoto = false;
 		await saveProfile();
 		assert.equal(account().trainerCard.bio, 'Perfil salvo junto com as imagens');
+		assert.equal(account().avatar, 'marnie');
+		assert.deepEqual(account().partner, { species: 'scolipedemega', shiny: true, scale: 140 });
+		assert.equal(account().nicknameColor, '#8cf0bd');
+		assert.deepEqual(activeAvatarUpdates, ['marnie']);
+		await page.locator('.copa-trainer-duo [data-manual-scale="140"]').waitFor();
+		for (const invalid of [{ avatar: 'avatar-restrito' }, { partner: { species: 'scolipedemega', shiny: true, scale: 151 } }]) {
+			assert.equal((await post('save-profile', { card: { bio: 'Inválida', banner: '' }, ...invalid }, session)).status, 400);
+			assert.equal(account().trainerCard.bio, 'Perfil salvo junto com as imagens');
+		}
 		assert.match(account().trainerCard.banner, /^data:image\/jpeg;base64,/);
 		const version = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
 		const uploaded = await get(`photos/aurora.jpg?v=${version}`);
@@ -485,7 +545,7 @@ async function main() {
 		assert.equal(tournament.bracket[6].winner, 'aurora');
 		await page.getByRole('button', { name: 'Mata-mata', exact: true }).click();
 		await page.locator('.copa-tournament-champion').getByRole('link', { name: 'Aurora' }).waitFor();
-		await assertNicknameColors('.copa-tournament-bracket');
+		await assertNicknameColors('.copa-tournament-bracket', '#8cf0bd');
 		assert((await page.locator('.copa-tournament-bracket a[href="copatrainer-aurora"] img')
 			.first().getAttribute('src')).endsWith(photoPath));
 		await page.locator('.copa-tournament-header').scrollIntoViewIfNeeded();
@@ -516,6 +576,10 @@ async function main() {
 		assert.deepEqual(restored.tieOrder, ['luna', 'aurora']);
 		const restoredPhoto = await get(`photos/aurora.jpg?v=${version}`);
 		assert.equal(restoredPhoto.status, 200);
+		const fresh = (await (await post('trainer', { name: 'Aurora' }, viewerSession)).json()).trainer;
+		assert.equal(fresh.avatar, 'marnie');
+		assert.equal(fresh.partner.scale, 140);
+		assert.equal(fresh.nicknameColor, '#8cf0bd');
 		assert.deepEqual(Buffer.from(await restoredPhoto.arrayBuffer()),
 			objects.get(`/fixture/copa-tournaments/v1/photos/aurora/${version}.jpg`));
 		assert(objects.has(catalogKey));
@@ -537,6 +601,7 @@ async function main() {
 		await choosePhoto();
 		await saveProfile();
 		const photoVersion = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
+		activeUser.connected = false;
 		await page.goto(origin + '/copa-admin.html');
 		await page.getByLabel('Chave administrativa').fill(admin);
 		await page.getByRole('button', { name: 'Carregar contas para alteração' }).click();

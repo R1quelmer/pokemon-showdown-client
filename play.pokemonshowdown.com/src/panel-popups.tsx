@@ -14,9 +14,10 @@ import { PSRoomPanel, PSPanelWrapper, PSView } from "./panels";
 import { PSHeader } from "./panel-topbar";
 
 import {
-	COPA_REGIONS, type CopaPartner, type CopaProfile, type CopaRegion, type CopaTrainer, type CopaTrainerCard,
+	COPA_REGIONS, type CopaPartner, type CopaProfile, type CopaProfileCosmetics,
+	type CopaRegion, type CopaTrainer, type CopaTrainerCard,
 } from "./copa-accounts";
-import { copaNicknameHex, parseCopaPartner } from "./copa-online";
+import { copaAvatarCatalog, copaNicknameHex, parseCopaPartner } from "./copa-online";
 
 import { CopaProfileImage, copaBannerStyle } from "./panel-copa-profile-image";
 
@@ -422,7 +423,9 @@ function alignCopaProfilePair(frame: HTMLElement) {
 	pair.style.width = `${width}px`;
 	pair.style.height = `${height}px`;
 	partner.style.marginLeft = `${offset - trainerWidth}px`;
-	pair.style.transform = `translateX(-50%) scale(${Math.min(1, 100 / baseWidth, 80 / baseHeight)})`;
+	const zoom = Math.min(1, 100 / baseWidth, 80 / baseHeight);
+	const fittedZoom = partner.dataset.manualScale ? Math.min(zoom, 100 / width, 86 / height) : zoom;
+	pair.style.transform = `translateX(-50%) scale(${fittedZoom})`;
 	pair.closest('.trainersprite')?.classList.add('copa-has-battle-partner');
 }
 
@@ -542,16 +545,18 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 	const url = wanMetagross ? '/assets/copa-rinha/profile-partners/metagross-shiny.png' :
 		copaPartnerSpriteURL(species, partner.shiny);
 	const portraitSize = wanMetagross ? (profile ? 132 : 48) : size;
-	const partnerScale = COPA_PARTNER_SCALE[species.id] ?? 1;
-	return <span class="copa-partner-sprite" key={url}>
+	const partnerScale = (COPA_PARTNER_SCALE[species.id] ?? 1) * (partner.scale ?? 100) / 100;
+	const spriteKey = `${url}:${partnerScale}`;
+	return <span class="copa-partner-sprite" data-manual-scale={partner.scale} key={spriteKey}>
 		<img
-			key={url} src={url} alt={label} title={label} ref={element => {
+			key={spriteKey} src={url} alt={label} title={label} ref={element => {
 				if (!element) return;
 				const image = element as HTMLImageElement;
 				image.onerror = () => {
 					image.hidden = true;
 					if (battle && local && !image.dataset.spriteFallback) {
 						image.dataset.spriteFallback = 'true';
+						image.hidden = false;
 						image.src = `${Dex.resourcePrefix}sprites/gen5${suffix}/${species.spriteid}.png`;
 						const frame = image.parentElement;
 						const pair = frame?.parentElement;
@@ -562,7 +567,7 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 							image.removeAttribute('style');
 							pair.removeAttribute('style');
 							delete image.dataset.profileFit;
-							fitCopaProfileSprite(image, size);
+							fitCopaProfileSprite(image, size, partnerScale);
 						}
 						return;
 					}
@@ -575,10 +580,17 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 	</span>;
 }
 
+function copaPairKey(avatar: string, partner?: CopaPartner) {
+	return `${avatar}:${partner?.species || ''}:${partner?.shiny ? 'shiny' : ''}:${partner?.scale ?? ''}`;
+}
+
 function CopaCompactPair({ name, avatar, partner, battle }: {
 	name: string, avatar: string, partner: CopaPartner, battle?: boolean,
 }) {
-	return <span class={battle ? 'copa-battle-pair' : 'copa-directory-pair'}>
+	return <span
+		class={battle ? 'copa-battle-pair' : 'copa-directory-pair'}
+		key={copaPairKey(avatar, partner)}
+	>
 		<CopaPresenceAvatar name={name} avatar={avatar} participant={toID(name)} size={battle ? 104 : 40} />
 		<CopaPartnerSprite partner={partner} size={battle ? 104 : 38} battle={battle} trainer={toID(name)} />
 	</span>;
@@ -589,40 +601,73 @@ const copaBattleProfiles = new window.Map<string, {
 	expires: number, profile: Promise<CopaProfile | null>,
 }>();
 
-document.addEventListener('copa-battle-sidebar', event => {
-	const sidebar = event.target;
+const copaBattlePortraits = new window.WeakMap<HTMLButtonElement, {
+	key: string, background: string, mount?: HTMLElement,
+}>();
+
+function refreshCopaBattlePortrait(button: HTMLButtonElement) {
 	const accounts = window.CopaAccounts;
-	if (!Config.copaRinhaLocalNames || !(sidebar instanceof HTMLElement) || !accounts) return;
-	sidebar.querySelectorAll<HTMLButtonElement>('.copa-battle-avatar-link').forEach(button => {
-		const name = button.dataset.profileName;
-		const avatar = button.dataset.profileAvatar;
-		const portrait = button.parentElement;
-		if (!name || !avatar || !portrait || !/^[a-z0-9 ]{1,18}$/i.test(name)) return;
-		const id = toID(name);
-		let entry = copaBattleProfiles.get(id);
-		if (!entry || entry.expires <= Date.now()) {
-			if (copaBattleProfiles.size >= 128) copaBattleProfiles.clear();
-			entry = {
-				expires: Date.now() + 30000,
-				profile: accounts.profile(name).catch(() => {
-					copaBattleProfiles.delete(id);
-					return null;
-				}),
-			};
-			copaBattleProfiles.set(id, entry);
+	const name = button.dataset.profileName;
+	const avatar = button.dataset.profileAvatar;
+	const portrait = button.parentElement;
+	if (!accounts || !name || !avatar || !portrait || !/^[a-z0-9][a-z0-9 _]{0,17}$/i.test(name)) return;
+	const id = toID(name);
+	let entry = copaBattleProfiles.get(id);
+	if (!entry || entry.expires <= Date.now()) {
+		if (copaBattleProfiles.size >= 128) copaBattleProfiles.clear();
+		entry = {
+			expires: Date.now() + 30000,
+			profile: accounts.profile(name).catch(() => null),
+		};
+		copaBattleProfiles.set(id, entry);
+	}
+	const pending = entry;
+	void pending.profile.then(profile => {
+		if (!profile || !button.isConnected || copaBattleProfiles.get(id) !== pending) return;
+		const partner = parseCopaPartner(profile.partner);
+		const displayAvatar = profile.avatar !== 'unknown' && profile.avatar || avatar;
+		const key = copaPairKey(displayAvatar, partner);
+		let state = copaBattlePortraits.get(button);
+		if (!state) {
+			state = { key: '', background: portrait.style.backgroundImage };
+			copaBattlePortraits.set(button, state);
 		}
-		void entry.profile.then(profile => {
-			const partner = parseCopaPartner(profile?.partner);
-			if (!partner || !portrait.isConnected || portrait.querySelector('.copa-battle-pair')) return;
-			const mount = document.createElement('span');
-			portrait.insertBefore(mount, button);
-			// The battle protocol can still carry the numeric placeholder while the account has a saved avatar.
-			const resolved = window.BattleAvatarNumbers?.[avatar] || avatar;
-			const displayAvatar = resolved === 'unknown' ? profile?.avatar || avatar : avatar;
-			preact.render(<CopaCompactPair name={name} avatar={displayAvatar} partner={partner} battle />, mount);
+		if (state.key === key) return;
+		state.key = key;
+		if (partner) {
+			if (!state.mount) {
+				state.mount = document.createElement('span');
+				portrait.insertBefore(state.mount, button);
+			}
+			preact.render(<CopaCompactPair name={name} avatar={displayAvatar} partner={partner} battle />, state.mount);
 			portrait.classList.add('copa-has-battle-partner');
-		});
+		} else {
+			if (state.mount) {
+				preact.render(null, state.mount);
+				state.mount.remove();
+				state.mount = undefined;
+			}
+			portrait.classList.remove('copa-has-battle-partner');
+			portrait.style.backgroundImage = profile.avatar && profile.avatar !== 'unknown' ?
+				`url("${Dex.resolveAvatar(displayAvatar, name)}")` : state.background;
+		}
 	});
+}
+
+document.addEventListener('copa-battle-sidebar', event => {
+	if (Config.copaRinhaLocalNames && event.target instanceof HTMLElement) {
+		event.target.querySelectorAll<HTMLButtonElement>('.copa-battle-avatar-link').forEach(refreshCopaBattlePortrait);
+	}
+});
+document.addEventListener('copa-profile-saved', event => {
+	if (!(event instanceof CustomEvent) || !Config.copaRinhaLocalNames) return;
+	copaBattleProfiles.delete(event.detail);
+	document.querySelectorAll<HTMLButtonElement>('.copa-battle-avatar-link').forEach(button => {
+		if (toID(button.dataset.profileName) === event.detail) refreshCopaBattlePortrait(button);
+	});
+});
+document.addEventListener('copa-presence-updated', () => {
+	document.querySelectorAll<HTMLButtonElement>('.copa-battle-avatar-link').forEach(refreshCopaBattlePortrait);
 });
 
 class CopaProfilePanel extends PSRoomPanel {
@@ -656,13 +701,14 @@ class CopaProfilePanel extends PSRoomPanel {
 		const args = this.props.room.args;
 		const name = this.profile?.name || this.fallbackName();
 		const member = window.CopaRinhaPresence?.snapshot?.members?.find(row => toID(row.name) === toID(name));
-		const avatar = (typeof args?.avatar === 'string' && args.avatar) ||
-			this.props.room.parentElem?.dataset.profileAvatar || member?.avatar || this.profile?.avatar || 'unknown';
+		const savedAvatar = this.profile?.avatar;
+		const avatar = (savedAvatar !== 'unknown' && savedAvatar) || (typeof args?.avatar === 'string' && args.avatar) ||
+			this.props.room.parentElem?.dataset.profileAvatar || member?.avatar || 'unknown';
 		const partner = this.profile ? parseCopaPartner(this.profile.partner) : member?.partner;
 		return <PSPanelWrapper room={this.props.room} width={360}><div class="pad copa-profile">
 			{Config.copaRinhaLocalNames && <>
 				<h3>{name}</h3>
-				<div class="copa-profile-sprites">
+				<div class="copa-profile-sprites" key={copaPairKey(avatar, partner)}>
 					<CopaPresenceAvatar name={name} avatar={avatar} profile />
 					<CopaPartnerSprite partner={partner} profile trainer={toID(name)} />
 				</div>
@@ -698,6 +744,58 @@ interface CopaTrainerReplay {
 	winner: string;
 }
 
+class CopaAvatarPicker extends preact.Component<{ avatar: string, choose: (avatar: string) => void }> {
+	override state = { open: false, query: '', page: 0, names: null as string[] | null };
+	private toggle = () => {
+		const open = !this.state.open;
+		this.setState({ open });
+		if (open && !this.state.names) void copaAvatarCatalog().then(names => this.setState({ names }));
+	};
+	override render() {
+		const { avatar, choose } = this.props;
+		const { open, query, page, names } = this.state;
+		const pageSize = 24;
+		const search = query.trim().toLowerCase();
+		const matches = names?.filter(name => name.includes(search));
+		return <section class="copa-profile-image" aria-label="Avatar">
+			<h3>Avatar</h3>
+			<div class="copa-editor-avatar">
+				<img src={Dex.resolveAvatar(avatar)} alt="" />
+				<span>{window.BattleAvatarNumbers?.[avatar] || avatar}</span>
+				<button type="button" class="button" aria-expanded={open} onClick={this.toggle}>Escolher avatar</button>
+			</div>
+			{open && <>
+				<label class="copa-editor-avatar-search"><span>Pesquisar avatar</span>
+					<input
+						type="search" class="textbox" value={query}
+						onInput={ev => this.setState({ query: (ev.currentTarget as HTMLInputElement).value, page: 0 })}
+					/>
+				</label>
+				{matches?.length ? <>
+					<div class="copa-editor-avatar-grid">
+						{matches.slice(page * pageSize, (page + 1) * pageSize).map(name => <button
+							key={name} type="button" class="button" aria-pressed={name === avatar}
+							onClick={() => { choose(name); this.setState({ open: false }); }}
+						>
+							<img src={Dex.resolveAvatar(name)} alt="" />
+							<span>{name}</span>
+						</button>)}
+					</div>
+					{matches.length > pageSize && <div class="copa-trainer-actions">
+						<button type="button" class="button" disabled={page === 0} onClick={() => this.setState({ page: page - 1 })}>
+							Anterior
+						</button>
+						<button
+							type="button" class="button" disabled={(page + 1) * pageSize >= matches.length}
+							onClick={() => this.setState({ page: page + 1 })}
+						>Próxima</button>
+					</div>}
+				</> : <p role="status">{names ? 'Nenhum avatar encontrado.' : 'Carregando avatares…'}</p>}
+			</>}
+		</section>;
+	}
+}
+
 class CopaTrainerPanel extends PSRoomPanel {
 	static readonly id: string = 'copatrainer';
 	static readonly routes = ['copatrainer-*'];
@@ -706,7 +804,17 @@ class CopaTrainerPanel extends PSRoomPanel {
 	private trainer?: CopaTrainer | null;
 	private tab = 0;
 	private badge?: CopaRegion;
-	private draft?: Pick<CopaTrainerCard, 'bio' | 'banner'> & { photo?: string | null };
+	private draft?: Pick<CopaTrainerCard, 'bio' | 'banner'> & {
+		photo?: string | null,
+		avatar?: string,
+		species: string,
+		shiny: boolean,
+		scale?: number,
+		color: string,
+		partnerEdited: boolean,
+		colorEdited: boolean,
+	};
+	private resizingPartner = false;
 	private saving = false;
 	private preparingImages = new window.Set<'photo' | 'banner'>();
 	private error = '';
@@ -771,7 +879,12 @@ class CopaTrainerPanel extends PSRoomPanel {
 	private prepareDraft() {
 		if (!this.trainer || !window.CopaAccounts?.ownsProfile(this.trainer.name)) return;
 		const { card } = this.trainer;
-		this.draft = { bio: card?.bio || '', banner: card?.banner || '' };
+		const partner = parseCopaPartner(this.trainer.partner);
+		this.draft = {
+			bio: card?.bio || '', banner: card?.banner || '',
+			species: partner ? Dex.species.get(partner.species).name : '', shiny: !!partner?.shiny, scale: partner?.scale,
+			color: copaNicknameHex(this.trainer.nicknameColor) || '', partnerEdited: false, colorEdited: false,
+		};
 		this.error = '';
 	}
 
@@ -796,8 +909,15 @@ class CopaTrainerPanel extends PSRoomPanel {
 		this.saving = true;
 		this.forceUpdate();
 		try {
-			const { photo, ...card } = this.draft;
-			const saved = await window.CopaAccounts.saveTrainer(card, photo);
+			const { avatar, bio, banner, color, colorEdited, partnerEdited, photo, species } = this.draft;
+			const partner = this.draftPartner();
+			if (partnerEdited && species.trim() && !partner) throw new Error('Selecione uma espécie ou forma do National Dex.');
+			const cosmetics: CopaProfileCosmetics = {
+				avatar, partner: partnerEdited ? partner || null : undefined,
+				nicknameColor: colorEdited ? copaNicknameHex(color) || null : undefined,
+			};
+			if (color && !copaNicknameHex(color)) throw new Error('Escolha uma cor HEX válida com contraste suficiente.');
+			const saved = await window.CopaAccounts.saveTrainer({ bio, banner }, photo, cosmetics);
 			this.trainer.card = saved.card;
 			this.trainer.photoVersion = saved.photoVersion || undefined;
 			if (PS.room === this.props.room) this.returnToProfile();
@@ -817,13 +937,84 @@ class CopaTrainerPanel extends PSRoomPanel {
 		this.forceUpdate();
 	}
 
+	private draftPartner(): CopaPartner | undefined {
+		if (!this.draft?.species.trim()) return;
+		const species = Dex.species.get(this.draft.species.trim());
+		if (species.exists) {
+			return { species: species.id, shiny: this.draft.shiny, scale: this.draft.scale };
+		}
+	}
+
 	private renderEditor(draft: NonNullable<CopaTrainerPanel['draft']>) {
 		const revision = this.trainer?.photoVersion;
 		const photo = draft.photo === undefined && revision ?
 			`${window.CopaAccounts!.photoURL(this.userid())}?v=${encodeURIComponent(revision)}` : draft.photo || '';
-		return <form class="copa-trainer-editor" onSubmit={ev => { void this.save(ev); }}>
+		const partner = this.draftPartner();
+		const avatar = draft.avatar || (this.trainer?.avatar !== 'unknown' ? this.trainer!.avatar : String(PS.user.avatar));
+		const editPartner = (changes: Partial<Pick<typeof draft, 'species' | 'shiny' | 'scale'>>) => {
+			Object.assign(draft, changes, { partnerEdited: true });
+			this.forceUpdate();
+		};
+		return <form class="copa-trainer-editor" onSubmit={ev => ev.preventDefault()}>
 			<h2>Editar perfil</h2>
 			<fieldset disabled={this.saving}>
+				<CopaAvatarPicker
+					avatar={avatar} choose={choice => {
+						draft.avatar = choice;
+						this.forceUpdate();
+					}}
+				/>
+				<section class="copa-profile-image copa-partner-picker" aria-label="Pokémon parceiro">
+					<h3>Pokémon parceiro</h3>
+					<label><span>Espécie ou forma</span>
+						<input
+							type="text" class="textbox" list="copa-partner-species" value={draft.species}
+							onInput={ev => editPartner({ species: (ev.currentTarget as HTMLInputElement).value })}
+						/>
+					</label>
+					<datalist id="copa-partner-species">
+						{copaProfileSpeciesOptions().map(name => <option value={name} key={name} />)}
+					</datalist>
+					<label><input
+						type="checkbox" checked={draft.shiny} onChange={ev => {
+							editPartner({ shiny: (ev.currentTarget as HTMLInputElement).checked });
+						}}
+					/> Shiny</label>
+					{partner && <div class="copa-trainer-actions">
+						<button
+							type="button" class="button" aria-expanded={this.resizingPartner}
+							onClick={() => {
+								this.resizingPartner = !this.resizingPartner;
+								this.forceUpdate();
+							}}
+						>Redimensionar parceiro</button>
+						<button type="button" class="button" onClick={() => editPartner({ species: '', scale: undefined })}>
+							Remover parceiro
+						</button>
+					</div>}
+					{partner && this.resizingPartner && <div class="copa-partner-scale">
+						<label>Tamanho do parceiro · {draft.scale === undefined ? 'Automático' : `${draft.scale}%`}
+							<input
+								type="range" min={50} max={150} value={draft.scale ?? 100}
+								onInput={ev => editPartner({ scale: Number((ev.currentTarget as HTMLInputElement).value) })}
+							/>
+						</label>
+						<button type="button" class="button" onClick={() => editPartner({ scale: undefined })}>
+							Restaurar tamanho automático
+						</button>
+					</div>}
+					<div class="copa-profile-sprites copa-editor-duo" key={copaPairKey(avatar, partner)}>
+						<CopaPresenceAvatar name={this.trainer!.name} avatar={avatar} profile size={76} />
+						<CopaPartnerSprite partner={partner} profile size={76} trainer={this.userid()} />
+					</div>
+				</section>
+				<CopaNicknameColorPicker
+					choice={draft.color} choose={choice => {
+						draft.color = choice;
+						draft.colorEdited = true;
+						this.forceUpdate();
+					}}
+				/>
 				<CopaProfileImage
 					kind="photo" src={photo} change={src => {
 						draft.photo = src;
@@ -841,20 +1032,13 @@ class CopaTrainerPanel extends PSRoomPanel {
 						draft.bio = (ev.currentTarget as HTMLTextAreaElement).value;
 					}}
 				/></label>
-				<div class="copa-trainer-actions">
-					<button
-						class="button" type="button" onClick={() => {
-							PS.join('lobby' as RoomID);
-							(PS.rooms.lobby as ChatRoom | undefined)?.prepareCopaAvatar();
-						}}
-					>Alterar avatar no Lobby</button>
-					<button
-						class="button" type="button" onClick={() => PS.join('copapartner' as RoomID, {
-							args: { onSave: () => this.load() },
-						})}
-					>Alterar Pokémon parceiro</button>
-				</div>
-				<button class="button" type="submit" disabled={!!this.preparingImages.size}>Salvar perfil</button> {}
+				<button
+					class="button" type="button" onClick={ev => { void this.save(ev); }}
+					disabled={!!this.preparingImages.size || (!!draft.color && !copaNicknameHex(draft.color))}
+				>
+					Salvar perfil
+				</button> {}
+
 				<button
 					class="button" type="button" onClick={event => {
 						event.stopPropagation();
@@ -880,6 +1064,9 @@ class CopaTrainerPanel extends PSRoomPanel {
 		const ownsProfile = !!this.trainer && window.CopaAccounts?.ownsProfile(this.trainer.name);
 		const card = trainer?.card;
 		const banner = this.draft?.banner ?? card?.banner;
+		const savedAvatar = trainer?.avatar || 'unknown';
+		const avatar = this.draft?.avatar || (savedAvatar === 'unknown' && ownsProfile ? String(PS.user.avatar) : savedAvatar);
+		const partner = this.draft ? this.draftPartner() : parseCopaPartner(trainer?.partner);
 		const hall = card?.region ? `Hall da Fama de ${card.region}` : 'Hall da Fama';
 		const stats = trainer?.stats;
 		const nicknames = window.CopaRinhaPresence?.snapshot?.nicknames;
@@ -912,12 +1099,15 @@ class CopaTrainerPanel extends PSRoomPanel {
 									</>)}
 							</div>
 						</div>
-						<div class="copa-profile-sprites copa-trainer-duo">
+						<div
+							class={`copa-profile-sprites copa-trainer-duo${partner?.scale ? ' copa-manual-duo' : ''}`}
+							key={copaPairKey(avatar, partner)}
+						>
 							<CopaPresenceAvatar
-								name={trainer.name} avatar={ownsProfile ? String(PS.user.avatar) : trainer.avatar}
+								name={trainer.name} avatar={avatar}
 								participant={toID(trainer.name)} profile
 							/>
-							<CopaPartnerSprite partner={parseCopaPartner(trainer.partner)} profile trainer={toID(trainer.name)} />
+							<CopaPartnerSprite partner={partner} profile trainer={toID(trainer.name)} />
 						</div>
 					</header>
 					<section class="copa-trainer-dream" aria-label={hall}>
@@ -1034,16 +1224,11 @@ function copaHslToHex(h: number, s: number, l: number) {
 	}).join('');
 }
 
-class CopaNicknameColorPanel extends PSRoomPanel {
-	static readonly id = 'copanicknamecolor';
-	static readonly routes = ['copanicknamecolor'];
-	static readonly location = 'modal-popup';
-	static readonly noURL = true;
-	private choice = '';
-	private hsl = copaHexToHsl('#75e5fb');
+class CopaNicknameColorPicker extends preact.Component<{ choice: string, choose: (choice: string) => void }> {
+	private hsl = copaHexToHsl(this.props.choice || '#75e5fb');
 
 	private setHex = (value: string) => {
-		this.choice = value;
+		this.props.choose(value);
 		if (/^#[0-9a-f]{6}$/i.test(value)) this.hsl = copaHexToHsl(value);
 		this.forceUpdate();
 	};
@@ -1051,7 +1236,7 @@ class CopaNicknameColorPanel extends PSRoomPanel {
 	private setHsl(changes: Partial<typeof this.hsl>) {
 		this.hsl = { ...this.hsl, ...changes };
 		const { h, s, l } = this.hsl;
-		this.choice = copaHslToHex(h, s, l);
+		this.props.choose(copaHslToHex(h, s, l));
 		this.forceUpdate();
 	}
 
@@ -1065,167 +1250,38 @@ class CopaNicknameColorPanel extends PSRoomPanel {
 		const s = Math.min(100, Math.round(Math.sqrt(x * x + y * y) * 200 / rect.width));
 		this.setHsl({ h, s });
 	};
-	private busy = true;
-	private error = '';
-
-	override componentDidMount() {
-		super.componentDidMount();
-		const accounts = window.CopaAccounts;
-		if (!Config.copaRinhaLocalNames || !accounts?.ownsProfile(PS.user.name)) return;
-		void accounts.profile(PS.user.name).then(profile => {
-			this.setHex(copaNicknameHex(profile?.nicknameColor) || '');
-			this.busy = false;
-			this.forceUpdate();
-		}, () => {
-			this.error = 'Não foi possível carregar a cor.';
-			this.forceUpdate();
-		});
-	}
-
-	private save = (event: Event) => {
-		event.preventDefault();
-		const color = copaNicknameHex(this.choice);
-		if (this.busy || !window.CopaAccounts || (this.choice && !color)) return;
-		this.busy = true;
-		this.forceUpdate();
-		void window.CopaAccounts.saveNicknameColor(color || null).then(() => this.close(), () => {
-			this.error = 'Não foi possível salvar a cor.';
-			this.busy = false;
-			this.forceUpdate();
-		});
-	};
-
 	override render() {
-		const color = copaNicknameHex(this.choice);
-		const validHex = /^#[0-9a-f]{6}$/i.test(this.choice);
+		const { choice } = this.props;
+		const color = copaNicknameHex(choice);
+		const validHex = /^#[0-9a-f]{6}$/i.test(choice);
 		const { h, s } = this.hsl;
 		const radians = h * Math.PI / 180;
-		const tip = this.choice && !color ?
+		const tip = choice && !color ?
 			(validHex ? 'Aumente a luminosidade para atingir contraste de 4,5:1.' : 'Use o formato #RRGGBB.') : '';
-		return <PSPanelWrapper room={this.props.room} width={340}><form class="pad" onSubmit={this.save}>
-			{Config.copaRinhaLocalNames && <>
-				<h3>Cor do nickname</h3>
-				<fieldset class="copa-color-picker" disabled={this.busy}>
-					<legend>Seletor de cor</legend>
-					<div class="copa-color-wheel" onPointerDown={this.chooseWheel} onPointerMove={this.chooseWheel} aria-hidden="true">
-						<span style={{ left: `${50 + s / 2 * Math.sin(radians)}%`, top: `${50 - s / 2 * Math.cos(radians)}%` }} />
-					</div>
-					{([['Matiz', 'h', 359], ['Saturação', 's', 100], ['Luminosidade', 'l', 100]] as const).map(([label, key, max]) =>
-						<label key={key}>{label} <input
-							type="range" min="0" max={max} value={this.hsl[key]} onInput={ev => {
-								this.setHsl({ [key]: Number((ev.currentTarget as HTMLInputElement).value) });
-							}}
-						/></label>)}
-					<label>HEX <input
-						class="textbox" maxLength={7} value={this.choice} placeholder="#75E5FB" onInput={ev => {
-							this.setHex((ev.currentTarget as HTMLInputElement).value.trim());
-						}}
-					/></label>
-					<p>Prévia <strong
-						class="copa-color-preview" style={{
-							color: validHex ? this.choice : BattleLog.usernameColor(PS.user.userid),
-						}}
-					>{PS.user.name}</strong></p>
-					{tip && <p role="status">{tip}</p>}
-					<button type="button" class="button" onClick={() => this.setHex('')}>Restaurar padrão do Showdown</button>
-				</fieldset>
-				{this.error && <p role="alert">{this.error}</p>}
-				<button type="submit" class="button" disabled={this.busy || !!tip}>Salvar</button> {}
-				<button type="button" class="button" onClick={() => this.close()}>Fechar</button>
-			</>}
-		</form></PSPanelWrapper>;
-	}
-}
-
-class CopaPartnerPanel extends PSRoomPanel {
-	static readonly id = 'copapartner';
-	static readonly routes = ['copapartner'];
-	static readonly location = 'modal-popup';
-	static readonly noURL = true;
-	species = '';
-	shiny = false;
-	loading = true;
-	saving = false;
-	error = '';
-
-	override componentDidMount() {
-		super.componentDidMount();
-		if (!Config.copaRinhaLocalNames) return;
-		const accounts = window.CopaAccounts;
-		if (!accounts || !PS.user.named) {
-			this.error = 'Entre com sua conta Copa Rinha.';
-			this.forceUpdate();
-			return;
-		}
-		void accounts.profile(PS.user.name.trim()).then(profile => {
-			if (!profile) throw new Error('Entre com sua conta Copa Rinha.');
-			const partner = parseCopaPartner(profile.partner);
-			this.species = partner ? Dex.species.get(partner.species).name : '';
-			this.shiny = !!partner?.shiny;
-			this.loading = false;
-			this.forceUpdate();
-		}).catch(error => {
-			this.error = error.message;
-			this.forceUpdate();
-		});
-	}
-
-	save = (event: Event) => {
-		event.preventDefault();
-		if (this.loading || this.saving || !window.CopaAccounts) return;
-		const name = this.species.trim();
-		const species = Dex.species.get(name);
-		if (name && !species.exists) {
-			this.error = 'Selecione uma espécie ou forma do National Dex.';
-			this.forceUpdate();
-			return;
-		}
-		this.saving = true;
-		this.error = '';
-		this.forceUpdate();
-		void window.CopaAccounts.savePartner(name ? { species: species.id, shiny: this.shiny } : null).then(() => {
-			const onSave = this.props.room.args?.onSave;
-			if (typeof onSave === 'function') onSave();
-			this.close();
-		}, error => {
-			this.error = error instanceof Error ? error.message : 'Não foi possível salvar o parceiro.';
-			this.saving = false;
-			this.forceUpdate();
-		});
-	};
-
-	override render() {
-		const disabled = this.loading || this.saving;
-		const species = Dex.species.get(this.species);
-		const options = this.loading ? [] : copaProfileSpeciesOptions();
-		return <PSPanelWrapper room={this.props.room} width={380}><div class="pad copa-partner-picker">
-			{Config.copaRinhaLocalNames && <form onSubmit={this.save}>
-				<h3>Pokémon parceiro</h3>
-				<label>Espécie ou forma<br />
-					<input
-						type="text" class="textbox" list="copa-partner-species" value={this.species}
-						disabled={disabled} onInput={ev => {
-							this.species = (ev.currentTarget as HTMLInputElement).value;
-							this.forceUpdate();
-						}}
-					/>
-				</label>
-				<datalist id="copa-partner-species">{options.map(name => <option value={name} key={name} />)}</datalist>
-				<label class="checkbox">
-					<input
-						type="checkbox" checked={this.shiny} disabled={disabled} onChange={ev => {
-							this.shiny = (ev.currentTarget as HTMLInputElement).checked;
-							this.forceUpdate();
-						}}
-					/> Shiny
-				</label>
-				{species.exists && <CopaPartnerSprite partner={{ species: species.id, shiny: this.shiny }} />}
-				{this.error && <p class="error" role="alert">{this.error}</p>}
-				<p><small>Para remover o parceiro, deixe o campo em branco.</small></p>
-				<button class="button" type="submit" disabled={disabled}>Salvar</button> {}
-				<button class="button" type="button" onClick={() => this.close()}>Cancelar</button>
-			</form>}
-		</div></PSPanelWrapper>;
+		return <section class="copa-profile-image copa-color-picker" aria-label="Cor do nickname">
+			<h3>Cor do nickname</h3>
+			<div class="copa-color-wheel" onPointerDown={this.chooseWheel} onPointerMove={this.chooseWheel} aria-hidden="true">
+				<span style={{ left: `${50 + s / 2 * Math.sin(radians)}%`, top: `${50 - s / 2 * Math.cos(radians)}%` }} />
+			</div>
+			{([['Matiz', 'h', 359], ['Saturação', 's', 100], ['Luminosidade', 'l', 100]] as const).map(([label, key, max]) =>
+				<label key={key}>{label} <input
+					type="range" min="0" max={max} value={this.hsl[key]} onInput={ev => {
+						this.setHsl({ [key]: Number((ev.currentTarget as HTMLInputElement).value) });
+					}}
+				/></label>)}
+			<label>HEX <input
+				class="textbox" maxLength={7} value={choice} placeholder="#75E5FB" onInput={ev => {
+					this.setHex((ev.currentTarget as HTMLInputElement).value.trim());
+				}}
+			/></label>
+			<p>Prévia <strong
+				class="copa-color-preview" style={{
+					color: validHex ? choice : BattleLog.usernameColor(PS.user.userid),
+				}}
+			>{PS.user.name}</strong></p>
+			{tip && <p role="status">{tip}</p>}
+			<button type="button" class="button" onClick={() => this.setHex('')}>Restaurar padrão do Showdown</button>
+		</section>;
 	}
 }
 
@@ -1742,13 +1798,6 @@ class OptionsPanel extends PSRoomPanel {
 		PS.join(`copatrainer-${PS.user.userid}` as RoomID);
 	};
 
-	openCopaAvatar = () => {
-		this.close();
-		PS.join('lobby' as RoomID);
-		const lobby = PS.rooms.lobby as ChatRoom | undefined;
-		lobby?.prepareCopaAvatar();
-	};
-
 	override render() {
 		const room = this.props.room;
 		const serverSettings = PS.prefs.serversettings;
@@ -1768,7 +1817,8 @@ class OptionsPanel extends PSRoomPanel {
 					</span>
 				) : <img
 					class="trainersprite yours" width="40" height="40" style={{ float: 'left', marginLeft: '-50px' }}
-					src={Dex.resolveAvatar(`${PS.user.avatar}`, PS.user.name)} data-href="avatars"
+					src={Dex.resolveAvatar(`${PS.user.avatar}`, PS.user.name)}
+					data-href={Config.copaRinhaLocalNames ? undefined : 'avatars'}
 				/>} {}
 				<strong>{Config.copaRinhaLocalNames && PS.user.named ? (
 					<a
@@ -1780,14 +1830,9 @@ class OptionsPanel extends PSRoomPanel {
 			</p>
 
 			<p style="clear:both">
-				<button
-					class="button" data-href={Config.copaRinhaLocalNames ? undefined : 'avatars'}
-					onClick={Config.copaRinhaLocalNames ? this.openCopaAvatar : undefined}
-				>{TL`[Avatar...]`}</button> {}
-				{Config.copaRinhaLocalNames && <>
-					<button class="button" data-href="copapartner">Pokémon parceiro</button> {}
-					{PS.user.named && <button type="button" class="button" onClick={this.openCopaProfile}>Meu perfil</button>}
-				</>}
+				{Config.copaRinhaLocalNames ?
+					PS.user.named && <button type="button" class="button" onClick={this.openCopaProfile}>Meu perfil</button> :
+					<button class="button" data-href="avatars">{TL`[Avatar...]`}</button>}
 			</p>
 
 			{PS.user.named && !Config.copaRinhaLocalNames && (PS.user.registered?.userid === PS.user.userid ?
@@ -1829,8 +1874,6 @@ class OptionsPanel extends PSRoomPanel {
 			</>}
 			<hr />
 			<h3>{TL`Appearance`}</h3>
-			{Config.copaRinhaLocalNames && window.CopaAccounts?.ownsProfile(PS.user.name) &&
-				<p><button type="button" class="button" data-href="copanicknamecolor">Cor do nickname</button></p>}
 			<p>
 				<label class="optlabel">{TL.label(TL`Theme`)}<select
 					name="theme" class="select" onChange={this.setTheme} value={PS.prefs.theme || 'light'}
@@ -3259,8 +3302,6 @@ PS.addRoomType(
 	CopaProfilePanel,
 	CopaTrainerPanel,
 	CopaTrainerEditorPanel,
-	CopaPartnerPanel,
-	CopaNicknameColorPanel,
 	UserOptionsPanel,
 	UserListPanel,
 	VolumePanel,
