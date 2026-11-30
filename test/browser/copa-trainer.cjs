@@ -60,6 +60,7 @@ async function upstreamSprite(url) {
 			const completeBadges = ['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Hisui','Paldea'];
 			await page.addInitScript(() => {
 				window.Worker = undefined;
+				Object.defineProperty(navigator, 'clipboard', {value:{writeText: async text => { window.copiedDiscord = text; }}});
 				localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify({
 					name:'Alice', token:'a'.repeat(43), expires:Date.now()+86400000,
 				}));
@@ -88,7 +89,7 @@ async function upstreamSprite(url) {
 					if (action === 'save-profile') {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
 						const { card: changes, nicknameColor: color } = route.request().postDataJSON();
-						assert.deepEqual(Object.keys(changes).sort(), ['banner','bio']);
+						assert.deepEqual(Object.keys(changes).sort(), ['banner','bio','discord','twitter']);
 						card = {...card, ...changes};
 						if (color !== undefined) nicknameColor = color;
 						return route.fulfill({json:{card}});
@@ -291,7 +292,10 @@ async function upstreamSprite(url) {
 			await badges.waitFor({state:'visible'});
 			await dream.waitFor({state:'visible'});
 			await trainer.getByRole('button',{name:'Editar perfil'}).click();
+			assert.equal(await trainer.locator('.copa-trainer-socials').count(), 0);
 			await editor.getByLabel('Biografia').fill('Biografia atualizada.');
+			await editor.getByLabel('Twitter/X').fill('copa_teste');
+			await editor.getByLabel('Discord', {exact:true}).fill('copa.teste');
 			assert.equal(await editor.getByLabel('Pokémon 1').count(),0);
 			assert.equal(await editor.getByLabel('Região de origem').count(),0);
 			await editor.getByLabel('Escolher fundo').setInputFiles(path.join(root,'assets/copa-rinha/poliwhirl-wallpaper.jpg'));
@@ -306,6 +310,17 @@ async function upstreamSprite(url) {
 			assert.match(card.banner,/^data:image\/jpeg;base64,/);
 			await popup.waitFor();
 			await capture('fundo-personalizado');
+			const xLink = trainer.getByRole('link',{name:'Twitter/X @copa_teste'});
+			assert.equal(await xLink.getAttribute('href'), 'https://x.com/copa_teste');
+			await trainer.getByRole('button',{name:'Copiar Discord @copa.teste'}).click();
+			await trainer.getByText('Discord copiado.').waitFor();
+			assert.equal(await page.evaluate(() => window.copiedDiscord), 'copa.teste');
+			await trainer.getByRole('button',{name:'Editar perfil'}).click();
+			await editor.getByLabel('Twitter/X').fill('');
+			await editor.getByLabel('Discord', {exact:true}).fill('');
+			await editor.getByRole('button',{name:'Salvar perfil'}).click();
+			await popup.waitFor();
+			assert.equal(await trainer.locator('.copa-trainer-socials').count(), 0);
 			await popup.getByRole('button',{name:'Fechar perfil'}).click();
 			await popup.waitFor({state:'hidden'});
 			await page.evaluate(() => PS.join(''));

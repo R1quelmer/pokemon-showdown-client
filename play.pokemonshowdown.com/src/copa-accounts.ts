@@ -44,6 +44,8 @@ export const COPA_REGIONS = [
 ] as const;
 export type CopaRegion = typeof COPA_REGIONS[number];
 export interface CopaTrainerCard {
+	twitter?: string;
+	discord?: string;
 	bio: string;
 	region: CopaRegion | '';
 	dreamTeam: (CopaProfilePokemon | null)[];
@@ -124,7 +126,8 @@ export const CopaAccounts = new class {
 		return (await this.request('edit-campaign-history', { name, action, campaign }, session.token)).campaigns;
 	}
 	async saveTrainer(
-		card: Pick<CopaTrainerCard, 'bio' | 'banner'>, photo: string | null | undefined, cosmetics: CopaProfileCosmetics
+		card: Pick<CopaTrainerCard, 'bio' | 'banner' | 'twitter' | 'discord'>,
+		photo: string | null | undefined, cosmetics: CopaProfileCosmetics
 	):
 		Promise<{ card: CopaTrainerCard, photoVersion: string | null }> {
 		const session = this.read();

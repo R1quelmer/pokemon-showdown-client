@@ -493,12 +493,17 @@ html.copa-rinha .copa-home-loading>.mainmenufooter {order:2;position:static;padd
 html.copa-rinha .copa-counters {
   display:grid;
   grid-template-columns:minmax(28px,46px) repeat(2,minmax(0,118px)) minmax(28px,46px);
-  align-items:center;
+  align-items:stretch;
   justify-content:center;
   gap:5px;
   margin:12px auto 15px;
 }
-html.copa-rinha .copa-counters .button {box-sizing:border-box;width:100%;margin:0}
+html.copa-rinha .copa-counters .button {
+  box-sizing:border-box;width:100%;height:auto;min-height:46px;margin:0;padding:4px;
+  display:grid;align-content:center;text-align:center;white-space:normal;
+}
+html.copa-rinha .copa-counters .copa-online-counter {display:flex;align-items:center;justify-content:center;gap:4px}
+html.copa-rinha .copa-counters .copa-mascot {align-self:center}
 html.copa-rinha .copa-mascot {width:100%;height:46px}
 html.copa-rinha .mainmenu-left .copa-counters {padding-inline:10px}
 html.copa-rinha .copa-updates ul {list-style:none;margin:6px 0;padding:0}
@@ -592,7 +597,6 @@ html.copa-rinha .copa-battle-pair:not([style]) .copa-partner-sprite:not([data-pa
 html.copa-rinha .copa-battle-pair .copa-partner-missing small {font-size:8px}
 html.copa-rinha .copa-battle-avatar-link {z-index:1}
 html.copa-rinha .copa-private-training-count {display:block;font-size:10px;line-height:1.1}
-html.copa-rinha .copa-counters a[href="battles"]:has(.copa-private-training-count) {height:auto;min-height:52px;padding:3px}
 
 html.copa-rinha .copa-compact-profile:has(.copa-directory-pair) {grid-template-columns:82px minmax(0,1fr)}
 html.copa-rinha .copa-compact-profile .copa-directory-pair .copa-online-avatar,
@@ -790,3 +794,12 @@ html.copa-rinha .copa-directory-pair .copa-partner-sprite {
 html.copa-rinha .copa-battle-pair .copa-partner-sprite {
   translate:clamp(-2px, calc(var(--copa-partner-x, 0) * .5px), 5px) clamp(-8px, calc(var(--copa-partner-y, 0) * .5px), 0px);
 }
+
+html.copa-rinha .copa-trainer-socials {display:flex;flex-wrap:wrap;gap:3px 10px;margin:4px 0;color:#b5c6d8;font-size:12px}
+html.copa-rinha .copa-trainer-socials :is(a,button) {
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;
+  padding:2px 0;color:inherit;font:inherit;background:none;border:0;cursor:pointer;text-align:left;
+}
+html.copa-rinha .copa-trainer-socials :is(a,button):hover {color:#8aeaff}
+html.copa-rinha .copa-trainer-socials :is(i,svg) {width:14px;flex:none;text-align:center;fill:currentColor}
+html.copa-rinha .copa-trainer-social-editor label {display:grid;gap:4px;margin:6px 0}

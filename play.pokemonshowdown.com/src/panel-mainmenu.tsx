@@ -598,11 +598,12 @@ export function CopaCounters() {
 			<strong>{window.CopaRinhaPresence?.snapshot?.total ?? '–'}</strong> conectados
 		</button>
 		<a class="button" href="battles" title={TL`Watch an active battle`}>
-			{counts ? <>
-				<strong>{counts.publicCount}</strong> <span>públicas</span>
-				<small class="copa-private-training-count">{counts.privateTrainingCount} {counts.privateTrainingCount === 1 ?
-					'treino privado seu' : 'treinos privados seus'}</small>
-			</> : <><strong>–</strong> batalhas públicas</>}
+			<div>
+				<strong>{counts?.publicCount ?? '–'}</strong> <span>batalhas públicas</span>
+				{!!counts?.privateTrainingCount && <small class="copa-private-training-count">
+					{counts.privateTrainingCount} {counts.privateTrainingCount === 1 ? 'treino privado seu' : 'treinos privados seus'}
+				</small>}
+			</div>
 		</a>
 		<CopaMascot name="poliwhirl" />
 	</div>;
@@ -953,7 +954,10 @@ class MainMenuPanel extends PSRoomPanel<MainMenuRoom> {
 				</div>
 				{copa && miniWindows}
 				<div class="mainmenu-footer">
-					{copa ? <a href="/replay.html" target="_blank" rel="noopener">Replays</a> : <>
+					{copa ? <>
+						<a href="/replay.html" target="_blank" rel="noopener">Replays</a> {' · '}
+						<a href="/copa-admin.html" target="_blank" rel="noopener">Administração</a>
+					</> : <>
 						<div class="bgcredit">{this.renderBackgroundCredit()}</div>
 						<small>
 							<a href={`//${Config.routes.dex}/`} target="_blank">{TL`Pokédex`}</a> | {}

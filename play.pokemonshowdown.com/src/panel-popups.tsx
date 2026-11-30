@@ -824,6 +824,38 @@ class CopaAvatarPicker extends preact.Component<{ avatar: string, choose: (avata
 	}
 }
 
+class CopaTrainerSocials extends preact.Component<{ twitter?: string, discord?: string }> {
+	override state = { message: '' };
+
+	private copyDiscord = (event: Event) => {
+		event.stopPropagation();
+		const discord = this.props.discord;
+		if (!discord) return;
+		const failed = () => this.setState({ message: 'Não foi possível copiar. Selecione o nome de usuário.' });
+		if (!window.navigator.clipboard) return failed();
+		void window.navigator.clipboard.writeText(discord).then(() => this.setState({ message: 'Discord copiado.' }), failed);
+	};
+
+	override render() {
+		const { twitter, discord } = this.props;
+		return <div class="copa-trainer-socials">
+			{twitter && <a
+				href={`https://x.com/${encodeURIComponent(twitter)}`} target="_blank" rel="noopener noreferrer"
+				aria-label={`Twitter/X @${twitter}`} onClick={event => event.stopPropagation()}
+			><i class="fa fa-twitter" aria-hidden="true" />@{twitter}</a>}
+			{discord && <button type="button" aria-label={`Copiar Discord @${discord}`} onClick={this.copyDiscord}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M5 6l4-2 1 2h4l1-2 4 2c2 3 3 6 3 10l-4 3-2-2 2-1c-4 2-8 2-12 0l2 1-2 2-4-3c0-4 1-7 3-10z
+						m3.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"
+					/>
+				</svg>
+				@{discord}
+			</button>}
+			{this.state.message && <span role="status">{this.state.message}</span>}
+		</div>;
+	}
+}
+
 class CopaTrainerPanel extends PSRoomPanel {
 	static readonly id: string = 'copatrainer';
 	static readonly routes = ['copatrainer-*'];
@@ -832,7 +864,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 	private trainer?: CopaTrainer | null;
 	private tab = 0;
 	private badge?: CopaRegion;
-	private draft?: Pick<CopaTrainerCard, 'bio' | 'banner'> & {
+	private draft?: Required<Pick<CopaTrainerCard, 'bio' | 'banner' | 'twitter' | 'discord'>> & {
 		photo?: string | null,
 		avatar?: string,
 		species: string,
@@ -942,7 +974,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 		const { card } = this.trainer;
 		const partner = parseCopaPartner(this.trainer.partner);
 		this.draft = {
-			bio: card?.bio || '', banner: card?.banner || '',
+			bio: card?.bio || '', banner: card?.banner || '', twitter: card?.twitter || '', discord: card?.discord || '',
 			species: partner ? Dex.species.get(partner.species).name : '', shiny: !!partner?.shiny, scale: partner?.scale,
 			x: partner?.x, y: partner?.y,
 			color: copaNicknameHex(this.trainer.nicknameColor) || '', partnerEdited: false, colorEdited: false,
@@ -971,7 +1003,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 		this.saving = true;
 		this.forceUpdate();
 		try {
-			const { avatar, bio, banner, color, colorEdited, partnerEdited, photo, species } = this.draft;
+			const { avatar, bio, banner, color, colorEdited, discord, partnerEdited, photo, species, twitter } = this.draft;
 			const partner = this.draftPartner();
 			if (partnerEdited && species.trim() && !partner) throw new Error('Selecione uma espécie ou forma do National Dex.');
 			const cosmetics: CopaProfileCosmetics = {
@@ -979,7 +1011,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 				nicknameColor: colorEdited ? copaNicknameHex(color) || null : undefined,
 			};
 			if (color && !copaNicknameHex(color)) throw new Error('Escolha uma cor HEX válida com contraste suficiente.');
-			const saved = await window.CopaAccounts.saveTrainer({ bio, banner }, photo, cosmetics);
+			const saved = await window.CopaAccounts.saveTrainer({ bio, banner, twitter, discord }, photo, cosmetics);
 			this.trainer.card = saved.card;
 			this.trainer.photoVersion = saved.photoVersion || undefined;
 			if (PS.room === this.props.room) this.returnToProfile();
@@ -1101,6 +1133,18 @@ class CopaTrainerPanel extends PSRoomPanel {
 						this.forceUpdate();
 					}} busy={busy => this.setImageBusy('banner', busy)}
 				/>
+				<section class="copa-profile-image copa-trainer-social-editor" aria-label="Redes sociais">
+					<h3>Redes sociais</h3>
+					<p>Os nomes de usuário são opcionais e ficarão visíveis no perfil público.</p>
+					{([['twitter', 'Twitter/X', 16], ['discord', 'Discord', 33]] as const).map(([key, label, maxLength]) =>
+						<label key={key}><span>{label}</span>
+							<input
+								type="text" class="textbox" value={draft[key]} placeholder="@usuario"
+								maxLength={maxLength} spellcheck={false}
+								onInput={ev => { draft[key] = (ev.currentTarget as HTMLInputElement).value; }}
+							/>
+						</label>)}
+				</section>
 				<label>Biografia<textarea
 					class="textbox" rows={3} maxLength={360} value={draft.bio} onInput={ev => {
 						draft.bio = (ev.currentTarget as HTMLTextAreaElement).value;
@@ -1163,6 +1207,8 @@ class CopaTrainerPanel extends PSRoomPanel {
 							<p class={trainer.online ? 'copa-trainer-online' : ''}>{trainer.online ? 'Online' : 'Offline'}</p>
 							<p>{card?.region || 'Região não definida'}</p>
 							<p>{trainer.registeredAt ? `Desde ${copaDate(trainer.registeredAt)}` : 'Data de registro indisponível'}</p>
+							{!this.editing && (card?.twitter || card?.discord) &&
+								<CopaTrainerSocials twitter={card.twitter} discord={card.discord} />}
 							<div class="copa-trainer-actions">
 								{!this.editing && (ownsProfile ?
 									<button type="button" class="button" onClick={this.openEditor}>Editar perfil</button> : <>

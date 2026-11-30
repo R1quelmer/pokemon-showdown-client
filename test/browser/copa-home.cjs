@@ -35,6 +35,7 @@ const wallpaperPath = path.join(root,'fx/client-bg-horizon.jpg');
     socket=ws;connections++;
     ws.send('|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| Home QA|1|1');
     ws.onMessage(message=>{
+     if(message.includes('/cmd copapresence'))ws.send('|queryresponse|copapresence|{"total":7,"guests":0,"users":[],"copaBattleCounts":{"publicCount":3,"privateTrainingCount":0}}');
      if(message.trim()==='|/cmd copaavatars')ws.send('|queryresponse|copaavatars|["ethan","marnie","oguri-cap","sabrina-masters"]');
      if(message.includes('|/avatar'))avatarCommands.push(message);
      if(!message.startsWith('|/join '))return;
@@ -94,7 +95,7 @@ const wallpaperPath = path.join(root,'fx/client-bg-horizon.jpg');
    for(const href of ['teambuilder','battles','users','copamembers','lobby','copatorneios'])assert.equal(await home.locator(`.menugroup a[href="${href}"]`).count(),1);
    assert.equal(await home.locator('a[href="view-friends-all"]').count(),0);
    assert.equal(await page.locator('#fixture-ad').count(),0);assert.equal(await page.evaluate(()=>!!window.fixtureAdMounted),false);
-   assert.deepEqual(await home.locator('.mainmenu-footer a').evaluateAll(links=>links.map(a=>({label:a.textContent,path:new URL(a.href).pathname}))),[{label:'Replays',path:'/replay.html'}]);
+   assert.deepEqual(await home.locator('.mainmenu-footer a').evaluateAll(links=>links.map(a=>({label:a.textContent,path:new URL(a.href).pathname}))),[{label:'Replays',path:'/replay.html'},{label:'Administração',path:'/copa-admin.html'}]);
    const menu=await home.locator('.mainmenu-left').boundingBox(), room=await home.boundingBox();
    assert(menu.y-room.y<40,`Home starts near its header at ${width}px`);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -113,7 +114,7 @@ const wallpaperPath = path.join(root,'fx/client-bg-horizon.jpg');
    assert.equal(await colorOf(news.getByRole('link',{name:'Lista de avatares disponíveis'})),'rgb(89, 217, 245)');
    const updates=news.locator('.copa-updates');
    assert.equal(await updates.locator('li:visible').count(),3);
-   assert.match(await updates.locator('li').first().textContent(),/Corrigido o carregamento dos sprites/);
+   assert.match(await updates.locator('li').first().textContent(),/Adicione X e Discord ao perfil/);
    await updates.locator('summary').click();
    assert(await updates.locator('li:visible').count() > 3);
    await updates.locator('summary').click();
@@ -132,6 +133,12 @@ const wallpaperPath = path.join(root,'fx/client-bg-horizon.jpg');
    await page.evaluate(()=>PSView.scrollToRoom());
    const counters=width<700?home.locator('.copa-counters'):right.locator('.copa-counters');
    await counters.scrollIntoViewIfNeeded();
+   await counters.getByText('3', {exact:true}).waitFor();
+   assert.equal(await counters.locator('.copa-private-training-count').count(),0);
+   const dimensions=await counters.locator('.button').evaluateAll(buttons=>buttons.map(button=>{
+    const {width,height}=button.getBoundingClientRect();return [width,height];
+   }));
+   assert.deepEqual(dimensions[0],dimensions[1]);
    assert(await counters.locator('.copa-mascot img').evaluateAll(sprites=>sprites.every(sprite=>sprite.complete&&sprite.naturalWidth)));
    for(const mascot of await counters.locator('.copa-mascot').all()){
     const sprite=mascot.locator('img');

@@ -1,5 +1,7 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-30', text: 'Adicione X e Discord ao perfil.' },
+	{ date: '2026-11-30', text: 'A página inicial ganhou contadores alinhados e o link Administração.' },
 	{ date: '2026-11-30', text: 'Corrigido o carregamento dos sprites ao baixar a imagem do Legado.' },
 	{ date: '2026-11-30', text: 'Baixe uma imagem PNG com todas as campanhas do Legado pelo perfil.' },
 	{ date: '2026-11-30', text: 'O recorte do Blaziken shiny foi corrigido para exibir o sprite inteiro.' },
