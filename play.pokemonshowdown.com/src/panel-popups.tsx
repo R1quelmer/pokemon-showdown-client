@@ -458,10 +458,11 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 	const key = path.replace(/^.*\/sprites\//, '').replace(/^.*\/(partner-za|profile-partners)\//, '$1/')
 		.replace(/^\/assets\/copa-rinha\/avatars\//, 'copa-avatars/');
 	const frame = image.parentElement;
-	if (frame && partnerScale !== 1) {
+	const shinyBlaziken = key === 'profile-partners/blaziken-shiny.png';
+	if (frame && (partnerScale !== 1 || shinyBlaziken)) {
 		frame.dataset.partnerScale = String(partnerScale);
 		const fallbackSize = frame.parentElement?.classList.contains('copa-battle-pair') ? 48 : size;
-		const scaledSize = fallbackSize * partnerScale;
+		const scaledSize = fallbackSize * partnerScale * (shinyBlaziken ? 75 / 96 : 1);
 		frame.style.setProperty('--copa-partner-fallback-size', `${scaledSize}px`);
 		// The normal Blaziken PNG has 10 transparent rows at the bottom of its 96px canvas.
 		if (key === 'gen5/blaziken.png') {
@@ -485,7 +486,9 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 			return;
 		}
 		const [width, height, left, right, top, bottom, rows] = crop;
-		const scale = size * partnerScale / Math.max(width, height);
+		// The local shiny crop has no transparent margins. Keep the original 96px scale.
+		const canvasSize = shinyBlaziken ? 96 : Math.max(width, height);
+		const scale = size * partnerScale / canvasSize;
 		frame.style.width = `${(right - left) * scale}px`;
 		frame.style.height = `${(bottom - top) * scale}px`;
 		image.style.width = `${width * scale}px`;
@@ -563,6 +566,7 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 		(!partner.shiny && COPA_ZA_NORMAL_PARTNER_ART.includes(species.id));
 	const wanMetagross = !battle && trainer === 'wan' && species.id === 'metagross' && partner.shiny;
 	const url = wanMetagross ? '/assets/copa-rinha/profile-partners/metagross-shiny.png' :
+		species.id === 'blaziken' && partner.shiny ? '/assets/copa-rinha/profile-partners/blaziken-shiny.png' :
 		copaPartnerSpriteURL(species, partner.shiny);
 	const portraitSize = wanMetagross ? (profile ? 132 : 48) : size;
 	const partnerScale = (COPA_PARTNER_SCALE[species.id] ?? 1) * (partner.scale ?? 100) / 100;

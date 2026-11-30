@@ -1,0 +1,4 @@
+Blaziken shiny — sprite BW da coleção National Dex Champions.
+https://github.com/MasterTernimus/PokemonShowdown-Client/blob/baf485faff4d224134bd1ead47936e02c25b2be8/play.pokemonshowdown.com/sprites/gen5-shiny/blaziken.png
+Créditos da coleção: https://champsnatdex.dedyn.io/credits.html
+A versão local preserva todos os pixels visíveis e remove as margens transparentes.
