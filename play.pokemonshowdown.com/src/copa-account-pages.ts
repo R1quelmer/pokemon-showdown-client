@@ -28,11 +28,27 @@ function setupNicknameEditor(form: HTMLFormElement) {
 	const deleteReview = form.querySelector<HTMLElement>('#account-delete-review')!;
 	const deleteName = form.querySelector<HTMLInputElement>('#account-delete-name')!;
 	const deleteConfirm = form.querySelector<HTMLButtonElement>('#account-delete-confirm')!;
+	const resetPreview = form.querySelector<HTMLButtonElement>('#password-reset-preview')!;
+	const resetConfirm = form.querySelector<HTMLButtonElement>('#password-reset-confirm')!;
+	const resetResult = document.querySelector<HTMLElement>('#password-reset-result')!;
+	const resetCode = copaInput('password-reset-code');
+	const resetExpiry = document.querySelector<HTMLElement>('#password-reset-expiry')!;
+	const hideCode = () => {
+		resetCode.value = '';
+		resetExpiry.textContent = '';
+		resetResult.hidden = true;
+	};
+	document.querySelector<HTMLButtonElement>('#password-reset-hide')!.onclick = hideCode;
+	window.addEventListener('pagehide', hideCode);
 	const status = document.querySelector<HTMLElement>('#nickname-status')!;
 	const preview = document.querySelector<HTMLElement>('#nickname-preview')!;
 	let pending: { source: string, nickname: string, confirmation: string } | null = null;
 	let pendingDeletion: { source: string, current: string, confirmation: string } | null = null;
+	let pendingReset: { source: string, confirmation: string } | null = null;
 	const clear = () => {
+		pendingReset = null;
+		resetConfirm.hidden = true;
+		hideCode();
 		pending = null;
 		confirm.hidden = true;
 		pendingDeletion = null;
@@ -41,7 +57,9 @@ function setupNicknameEditor(form: HTMLFormElement) {
 		preview.textContent = '';
 	};
 	const run = async (work: () => Promise<void>) => {
-		const fields = [load, submit, confirm, source, nickname, deletePreview, deleteName, deleteConfirm];
+		const fields = [
+			load, submit, confirm, source, nickname, deletePreview, deleteName, deleteConfirm, resetPreview, resetConfirm,
+		];
 		for (const field of fields) field.disabled = true;
 		status.textContent = 'Processando…';
 		try {
@@ -96,6 +114,33 @@ function setupNicknameEditor(form: HTMLFormElement) {
 			selected.value = result.id;
 			nickname.value = '';
 			status.textContent = `Nickname alterado para ${result.nickname}.`;
+		});
+	};
+	resetPreview.onclick = () => {
+		clear();
+		if (!source.value) {
+			status.textContent = 'Selecione a conta cuja senha deseja redefinir.';
+			return;
+		}
+		void run(async () => {
+			const result = await copaAdminRequest({ action: 'preview-password-reset', source: source.value });
+			pendingReset = { source: result.id, confirmation: result.confirmation };
+			preview.textContent = `Conta: ${result.name} (${result.id})`;
+			status.textContent = 'A confirmação encerrará todas as sessões e exigirá que o jogador defina uma nova senha.';
+			resetConfirm.hidden = false;
+		});
+	};
+	resetConfirm.onclick = () => {
+		if (!pendingReset) return;
+		const values = pendingReset;
+		void run(async () => {
+			const result = await copaAdminRequest({ action: 'reset-password', ...values });
+			clear();
+			resetCode.value = result.recovery;
+			resetExpiry.textContent = `Válido para um único uso até ${new Date(result.expires).toLocaleString('pt-BR')}.`;
+			resetResult.hidden = false;
+			status.textContent = `Código gerado para ${result.name}. As sessões anteriores foram encerradas.`;
+			resetCode.select();
 		});
 	};
 	deletePreview.onclick = () => {
@@ -367,8 +412,12 @@ if (copaRecoverForm)
 		const button = copaRecoverForm.querySelector('button')!;
 		button.disabled = true;
 		void copaAccountRequest('recover', {
-			recovery: copaInput('recovery').value, password: copaInput('new-password').value,
+			recovery: copaInput('recovery').value.trim(), password: copaInput('new-password').value,
 		}).then(value => {
+			if (value.disabled) {
+				document.getElementById('admin-status')!.textContent = 'Senha redefinida. A conta continua desativada.';
+				return;
+			}
 			localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify(value));
 			location.href = '/copa-rinha.html';
 		}).catch(error => { document.getElementById('admin-status')!.textContent = error.message; }).then(() => {

@@ -8,6 +8,8 @@
 		<label>Novo nickname <input name="nickname" type="text" maxlength="18" required></label>
 		<button type="submit">Alterar nickname</button>
 		<button type="button" id="nickname-confirm" hidden>Confirmar alteração</button>
+		<button type="button" id="password-reset-preview">Redefinir senha</button>
+		<button type="button" id="password-reset-confirm" hidden>Confirmar redefinição</button>
 		<button type="button" id="account-delete-preview">Excluir conta</button>
 		<div id="account-delete-review" hidden>
 			<label>Digite o nickname da conta para excluir <input id="account-delete-name" autocomplete="off"></label>
@@ -16,6 +18,12 @@
 	</form>
 	<p id="nickname-status" role="status"></p>
 	<pre id="nickname-preview"></pre>
+	<div id="password-reset-result" hidden>
+		<label>Código de recuperação <input id="password-reset-code" type="text" readonly autocomplete="off" spellcheck="false"></label>
+		<p id="password-reset-expiry"></p>
+		<p>Envie o código em particular ao jogador para que ele defina uma nova senha na <a href="copa-conta.html" target="_blank" rel="noopener noreferrer">página de recuperação</a>.</p>
+		<button type="button" id="password-reset-hide">Ocultar código</button>
+	</div>
 </section>
 <section aria-labelledby="competitive-heading">
 	<h2 id="competitive-heading">Perfil competitivo</h2>
