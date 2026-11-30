@@ -1,13 +1,18 @@
-html.copa-rinha .copa-trainer-tabs {grid-template-columns:repeat(4,minmax(0,1fr))}
 html.copa-rinha .copa-trainer-tabs button {min-width:0}
 .copa-campaign-history {--history-line:#30465f;--history-surface:#112034;color:#e8f1fb}
+.copa-history-heading {display:flex;align-items:center;gap:8px}
+html.copa-rinha .copa-trainer .copa-history-heading h2 {margin:0}
+.copa-history-heading .copa-history-actions {margin-top:0}
 .copa-history-table-scroll {overflow-x:auto;margin-top:10px}
 .copa-history-table-scroll table {border-collapse:collapse;width:100%;min-width:510px;table-layout:fixed}
 .copa-history-table-scroll :is(th,td) {padding:5px;vertical-align:top;border-bottom:1px solid var(--history-line)}
 .copa-history-table-scroll th {
-	position:sticky;left:0;z-index:1;width:112px;text-align:left;overflow-wrap:anywhere;background:#0d1828;
+	position:sticky;left:0;z-index:1;width:112px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;background:#0d1828;
 }
-.copa-history-table-scroll th time {display:block;font-weight:400;color:#a8bfd4}
+.copa-history-game {display:block;font-family:inherit;font-size:13px;font-weight:700;line-height:1.25;text-wrap:balance}
+.copa-history-game span {white-space:nowrap}
+.copa-history-table-scroll th .copa-history-actions {justify-content:center}
+.copa-history-table-scroll th time {display:block;margin-top:4px;font-size:11px;font-weight:400;color:#a8bfd4}
 .copa-history-table-scroll td {text-align:center;font-size:11px;overflow-wrap:anywhere}
 .copa-history-card {
 	display:grid;grid-template-rows:auto 2.6em;gap:4px;padding:3px;

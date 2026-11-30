@@ -269,11 +269,13 @@ export class CopaCampaignHistory extends preact.Component<{
 			/>}
 		</>;
 	}
-	private renderCampaign(campaign: CopaCampaign) {
+	private renderCampaign(campaign: CopaCampaign, showNumber: boolean) {
 		const { busy, draft, editing } = this.state;
 		return <tr key={campaign.id}>
 			<th scope="row">
-				<span>{copaHistoryGameNames.get(campaign.game) || campaign.game} #{campaign.number}</span>
+				<span class="copa-history-game">
+					{copaHistoryGameNames.get(campaign.game) || campaign.game}{showNumber && <span> #{campaign.number}</span>}
+				</span>
 				{campaign.date && <time dateTime={campaign.date}>{copaHistoryDate.format(new Date(campaign.date))}</time>}
 				{this.props.editable && editing && <div class="copa-history-actions">
 					<button class="button" type="button" disabled={busy || !!draft} onClick={() => this.edit(campaign)}>Editar</button>
@@ -300,6 +302,10 @@ export class CopaCampaignHistory extends preact.Component<{
 	}
 	override render() {
 		const { campaigns, draft, busy, error, editing } = this.state;
+		const gameCounts = new Map<string, number>();
+		for (const campaign of campaigns || []) {
+			gameCounts.set(campaign.game, (gameCounts.get(campaign.game) || 0) + 1);
+		}
 		const ordered = campaigns?.slice().sort((a, b) =>
 			(copaHistoryGameOrder.get(a.game) ?? Infinity) - (copaHistoryGameOrder.get(b.game) ?? Infinity) ||
 			a.number - b.number);
@@ -307,30 +313,32 @@ export class CopaCampaignHistory extends preact.Component<{
 			class="copa-campaign-history" aria-busy={busy}
 			onClick={event => event.stopPropagation()}
 		>
-			<h2>Histórico de Hall da Fama</h2>
+			<div class="copa-history-heading">
+				<h2>Legado</h2>
+				{campaigns && this.props.editable && (editing ? <div class="copa-history-actions">
+					<button
+						class="button" type="button" disabled={busy || !!draft} onClick={() => this.edit()}
+					>Adicionar campanha</button>
+					<button
+						class="button" type="button" disabled={busy}
+						onClick={() => {
+							if (draft && !window.confirm('Descartar a campanha não salva e concluir a edição?')) return;
+							this.setState({ editing: false, draft: null, error: '' });
+						}}
+					>Concluir edição</button>
+				</div> : <button
+					class="button" type="button" disabled={busy} onClick={() => this.setState({ editing: true })}
+				>Editar campanhas</button>)}
+			</div>
 			{error && <p role="alert">{error}</p>}
 			{!campaigns && busy && <p role="status">Carregando histórico…</p>}
 			{!campaigns && !busy && <button
 				class="button" type="button" onClick={() => { void this.load(); }}
 			>Tentar novamente</button>}
-			{campaigns && this.props.editable && (editing ? <div class="copa-history-actions">
-				<button
-					class="button" type="button" disabled={busy || !!draft} onClick={() => this.edit()}
-				>Adicionar campanha</button>
-				<button
-					class="button" type="button" disabled={busy}
-					onClick={() => {
-						if (draft && !window.confirm('Descartar a campanha não salva e concluir a edição?')) return;
-						this.setState({ editing: false, draft: null, error: '' });
-					}}
-				>Concluir edição</button>
-			</div> : <button
-				class="button" type="button" disabled={busy} onClick={() => this.setState({ editing: true })}
-			>Editar campanhas</button>)}
 			{draft && editing && this.props.editable && this.renderEditor(draft)}
 			{ordered?.length ? <div class="copa-history-table-scroll" tabIndex={0} role="region" aria-label="Campanhas">
 				<table aria-label="Times das campanhas">
-					<tbody>{ordered.map(campaign => this.renderCampaign(campaign))}</tbody>
+					<tbody>{ordered.map(campaign => this.renderCampaign(campaign, (gameCounts.get(campaign.game) || 0) > 1))}</tbody>
 				</table>
 			</div> : campaigns && !draft && <p>Nenhuma campanha registrada.</p>}
 		</div>;

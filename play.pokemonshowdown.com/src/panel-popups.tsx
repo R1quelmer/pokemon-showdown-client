@@ -689,7 +689,7 @@ function copaProfileSpeciesOptions() {
 	return names;
 }
 
-const COPA_TRAINER_TABS = ['Insígnias', 'Visão geral', 'Replays', 'Histórico'] as const;
+const COPA_TRAINER_TABS = ['Insígnias', 'Legado', 'Visão geral'] as const;
 const copaDate = (value: string) => new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 interface CopaTrainerReplay {
 	id: string;
@@ -983,7 +983,11 @@ class CopaTrainerPanel extends PSRoomPanel {
 									{this.badge} · {badges.includes(this.badge) ? 'Conquistada' : 'Bloqueada'}
 								</p>}
 							</section>}
-							{this.tab === 1 && <>
+							{this.tab === 1 && (this.trainer ? <CopaCampaignHistory
+								name={this.trainer.name} editable={!!ownsProfile}
+								speciesOptions={copaProfileSpeciesOptions} spriteURL={copaPartnerSpriteURL}
+							/> : <p>Legado indisponível.</p>)}
+							{this.tab === 2 && <>
 								<h2>Biografia</h2><p class="copa-trainer-bio">{card?.bio || 'Biografia não preenchida.'}</p>
 								{[['Títulos', trainer.titles], ['Conquistas', trainer.achievements]].map(([label, entries]) =>
 									typeof label === 'string' && Array.isArray(entries) && entries.length > 0 && <div key={label}>
@@ -997,12 +1001,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 										<div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
 								</dl> : <p>Ainda sem estatísticas registradas.</p>}
 								{!!stats?.total && <p><small>Dados registrados desde a ativação dos perfis.</small></p>}
-							</>}
-							{this.tab === 3 && (this.trainer ? <CopaCampaignHistory
-								name={this.trainer.name} editable={!!ownsProfile}
-								speciesOptions={copaProfileSpeciesOptions} spriteURL={copaPartnerSpriteURL}
-							/> : <p>Histórico indisponível.</p>)}
-							{this.tab === 2 && <>
+								<h2>Replays</h2>
 								{this.replayError && <p role="alert">{this.replayError}</p>}
 								{!this.replays.length && this.cursor === null && <p>Nenhum replay público.</p>}
 								<ul class="copa-trainer-replays">{this.replays.map(replay => {

@@ -66,6 +66,11 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				const url = new URL(route.request().url());
 				if (url.href.startsWith(endpoint + '/copa-rinha/accounts/')) {
 					const action = url.pathname.split('/').pop();
+					if (action === 'campaign-history') return route.fulfill({json:{campaigns:[
+						{id:'red', game:'red', number:1, team:Array(6).fill(null)},
+						{id:'blue-1', game:'blue', number:1, team:Array(6).fill(null)},
+						{id:'blue-2', game:'blue', number:2, team:Array(6).fill(null)},
+					]}});
 					if (action === 'edit-trainer') {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
 						const changes = route.request().postDataJSON().card;
@@ -151,7 +156,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			await heading.waitFor();
 			await page.waitForFunction(() => getComputedStyle(document.querySelector('#room-copatrainer-alice h1')).color === 'rgb(140, 240, 189)');
 			assert.equal(await page.locator('#room-copamembers [data-copa-name=alice]').evaluate(el=>getComputedStyle(el).color),'rgb(140, 240, 189)');
-			assert.deepEqual(await trainer.locator('nav button').allTextContents(), ['Insígnias','Visão geral','Replays','Histórico']);
+			assert.deepEqual(await trainer.locator('nav button').allTextContents(), ['Insígnias','Legado','Visão geral']);
 			await assertSpriteElementsLoaded(page, '#room-copatrainer-alice img[src$="/oguri-cap.png"]');
 			await trainer.locator('.copa-trainer-duo [data-profile-tight]').nth(1).waitFor();
 			const dream = trainer.getByRole('region',{name:'Hall da Fama de Unova'});
@@ -198,12 +203,21 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				await lockedBadge.click();
 			}
 			await badges.getByRole('status').getByText('Kanto · Bloqueada').waitFor();
+			await trainer.getByRole('button',{name:'Legado',exact:true}).click();
+			const legacy = trainer.locator('.copa-campaign-history');
+			const legacyHeading = legacy.locator('.copa-history-heading');
+			await legacyHeading.getByRole('heading',{name:'Legado',exact:true}).waitFor();
+			await legacyHeading.getByRole('button',{name:'Editar campanhas'}).waitFor();
+			assert.deepEqual(await legacy.locator('.copa-history-game').allTextContents(),
+				['Pokémon Red','Pokémon Blue #1','Pokémon Blue #2']);
+			await capture('legado');
 			await trainer.getByRole('button',{name:'Visão geral'}).click();
 			await trainer.getByText('67%',{exact:true}).waitFor();
 			await dream.waitFor({state:'visible'});
 			await badges.waitFor({state:'hidden'});
 			await capture('visao-geral');
-			await trainer.getByRole('button',{name:'Replays',exact:true}).click();
+			assert.deepEqual(await trainer.locator('.copa-trainer-body h2').allTextContents().then(headings => headings.slice(-2)),
+				['Batalhas contra jogadores','Replays']);
 			await trainer.getByText('Bob',{exact:true}).waitFor();
 			await dream.waitFor({state:'visible'});
 			await badges.waitFor({state:'hidden'});
