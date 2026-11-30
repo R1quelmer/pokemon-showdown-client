@@ -6,3 +6,5 @@ Créditos da coleção: https://champsnatdex.dedyn.io/credits.html
 
 As formas sem PNG na origem que têm arquivo de animação local usam um quadro estático de Aronousqui20.
 Créditos e permissão de reutilização: ../../../sprites/za/CREDITS.md
+
+Mega Scolipede shiny: PNG fornecido pela Copa Rinha.
