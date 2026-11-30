@@ -1,0 +1,52 @@
+html.copa-rinha .copa-trainer-tabs {grid-template-columns:repeat(4,minmax(0,1fr))}
+html.copa-rinha .copa-trainer-tabs button {min-width:0}
+.copa-campaign-history {--history-line:#30465f;--history-surface:#112034;color:#e8f1fb}
+.copa-history-table-scroll {overflow-x:auto;margin-top:10px}
+.copa-history-table-scroll table {border-collapse:collapse;width:100%;min-width:510px;table-layout:fixed}
+.copa-history-table-scroll :is(th,td) {padding:5px;vertical-align:top;border-bottom:1px solid var(--history-line)}
+.copa-history-table-scroll th {
+	position:sticky;left:0;z-index:1;width:112px;text-align:left;overflow-wrap:anywhere;background:#0d1828;
+}
+.copa-history-table-scroll th time {display:block;font-weight:400;color:#a8bfd4}
+.copa-history-table-scroll td {text-align:center;font-size:11px;overflow-wrap:anywhere}
+.copa-history-table-scroll td > span {display:block;margin-top:3px}
+.copa-history-frame {
+	position:relative;aspect-ratio:5/3;overflow:hidden;border-radius:4px;background:#0b1728;
+}
+.copa-history-frame img {
+	position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none;
+}
+.copa-history-shiny {position:absolute;top:1px;right:3px;color:#ffd66b;text-shadow:0 0 2px #0a1018}
+.copa-history-actions {display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:5px}
+.copa-history-actions button {font:inherit}
+.copa-history-editor {margin-top:8px;padding:8px;background:var(--history-surface);border-radius:6px}
+.copa-history-editor fieldset {min-width:0;border:0;margin:0;padding:0}
+.copa-history-editor label {font-size:12px}
+.copa-history-editor label small {font-weight:400;color:#a8bfd4}
+.copa-history-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.copa-history-fields :is(input,select), .copa-history-slot-grid input:not([type=checkbox]) {
+	display:block;width:100%;min-width:0;box-sizing:border-box;
+}
+.copa-history-slot-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.copa-history-slot-grid > fieldset {padding:5px;border:1px solid var(--history-line);border-radius:4px}
+.copa-history-slot-grid .copa-history-frame {margin:5px 0}
+.copa-history-dialog {
+	box-sizing:border-box;width:min(460px, calc(100vw - 24px));max-height:calc(100dvh - 24px);
+	padding:14px;color:#e8f1fb;background:#101d30;border:1px solid #405d7a;border-radius:8px;
+}
+.copa-history-dialog::backdrop {background:#030812c9}
+.copa-history-dialog h2 {margin:0;font-size:18px}
+.copa-history-crop-stage {overflow:hidden;padding:15px;background:#050a13;border-radius:5px}
+.copa-history-crop-frame {overflow:visible;touch-action:none;cursor:grab;outline:1px solid #87ddec}
+.copa-history-crop-frame:active {cursor:grabbing}
+.copa-history-crop-frame:focus-visible {outline:2px solid #87ddec}
+.copa-history-grid {
+	position:absolute;inset:0;pointer-events:none;box-shadow:0 0 0 100vmax #030812b5;
+	background:
+		linear-gradient(to right,transparent calc(100% - 1px),#d2f2ff80 0) 0 0/33.333% 100%,
+		linear-gradient(to bottom,transparent calc(100% - 1px),#d2f2ff80 0) 0 0/100% 33.333%;
+}
+@media(max-width:600px) {
+	.copa-history-slot-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+	.copa-history-table-scroll th {width:90px}
+}

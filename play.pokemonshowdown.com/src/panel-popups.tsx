@@ -20,6 +20,8 @@ import { copaNicknameHex, parseCopaPartner } from "./copa-online";
 
 import { CopaTournamentPhotoEditor } from "./panel-copa-tournaments";
 
+import { CopaCampaignHistory } from "./panel-copa-history";
+
 const WARNING_SECONDS = 5;
 // a function because it's evaluated before translations have loaded
 function battleLayoutLabel(layout: BattleLayoutPreference): string {
@@ -519,6 +521,13 @@ const COPA_ZA_NORMAL_PARTNER_ART = ['tatsugiricurlymega', 'zygardemega'];
 
 const COPA_PARTNER_SCALE: Partial<Record<string, number>> = { meowscarada: 1.18, zoroarkhisui: 1.22, blaziken: 1.18 };
 
+function copaPartnerSpriteURL(species: ReturnType<typeof Dex.species.get>, shiny: boolean) {
+	const suffix = shiny ? '-shiny' : '';
+	const local = COPA_ZA_PARTNER_ART.includes(species.id) || (!shiny && COPA_ZA_NORMAL_PARTNER_ART.includes(species.id));
+	return local ? `assets/copa-rinha/partner-za/${species.id}${suffix}.png` :
+		`${Dex.resourcePrefix}sprites/gen5${suffix}/${species.spriteid}.png`;
+}
+
 function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 	partner?: CopaPartner, profile?: boolean, size?: number, battle?: boolean, trainer?: string,
 }) {
@@ -531,8 +540,7 @@ function CopaPartnerSprite({ partner, profile, size, battle, trainer }: {
 		(!partner.shiny && COPA_ZA_NORMAL_PARTNER_ART.includes(species.id));
 	const wanMetagross = !battle && trainer === 'wan' && species.id === 'metagross' && partner.shiny;
 	const url = wanMetagross ? '/assets/copa-rinha/profile-partners/metagross-shiny.png' :
-		local ? `assets/copa-rinha/partner-za/${species.id}${suffix}.png` :
-		`${Dex.resourcePrefix}sprites/gen5${suffix}/${species.spriteid}.png`;
+		copaPartnerSpriteURL(species, partner.shiny);
 	const portraitSize = wanMetagross ? (profile ? 132 : 48) : size;
 	const partnerScale = COPA_PARTNER_SCALE[species.id] ?? 1;
 	return <span class="copa-partner-sprite" key={url}>
@@ -681,7 +689,7 @@ function copaProfileSpeciesOptions() {
 	return names;
 }
 
-const COPA_TRAINER_TABS = ['Insígnias', 'Visão geral', 'Replays'] as const;
+const COPA_TRAINER_TABS = ['Insígnias', 'Visão geral', 'Replays', 'Histórico'] as const;
 const copaDate = (value: string) => new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 interface CopaTrainerReplay {
 	id: string;
@@ -990,6 +998,10 @@ class CopaTrainerPanel extends PSRoomPanel {
 								</dl> : <p>Ainda sem estatísticas registradas.</p>}
 								{!!stats?.total && <p><small>Dados registrados desde a ativação dos perfis.</small></p>}
 							</>}
+							{this.tab === 3 && (this.trainer ? <CopaCampaignHistory
+								name={this.trainer.name} editable={!!ownsProfile}
+								speciesOptions={copaProfileSpeciesOptions} spriteURL={copaPartnerSpriteURL}
+							/> : <p>Histórico indisponível.</p>)}
 							{this.tab === 2 && <>
 								{this.replayError && <p role="alert">{this.replayError}</p>}
 								{!this.replays.length && this.cursor === null && <p>Nenhum replay público.</p>}

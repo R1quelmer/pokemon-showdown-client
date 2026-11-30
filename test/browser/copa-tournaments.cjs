@@ -1,16 +1,18 @@
 // Real Copa HTTP handlers and AWS SDK against an isolated, conditional S3 fixture.
 const assert = require('node:assert/strict');
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { serveNativeSprite } = require('./copa-sprite-assets.cjs');
 
 const root = path.resolve(__dirname, '../../play.pokemonshowdown.com');
 const serverRoot = process.env.COPA_SERVER_PATH || path.resolve(root, '../../pokemon-showdown');
 const screenshots = process.env.COPA_TOURNAMENT_SCREENSHOTS || '/tmp/copa-tournament-qa';
 const admin = randomBytes(32).toString('base64url');
 const session = randomBytes(32).toString('base64url');
+const viewerSession = randomBytes(32).toString('base64url');
 const names = [
 	'Aurora', 'Nereu', 'Luna', 'Vega', 'Celeste', 'Orion', 'Lirio', 'Atlas', 'Marea', 'Cael',
 	'Iris', 'Dante', 'Nina', 'Sol', 'Aria', 'Zen', 'Leona', 'Noah', 'Mira', 'Kai',
@@ -27,6 +29,7 @@ const registry = {
 	}])),
 	sessions: {
 		[createHash('sha256').update(session).digest('hex')]: { id: ids[0], expires: Date.now() + 3600000 },
+		[createHash('sha256').update(viewerSession).digest('hex')]: { id: ids[1], expires: Date.now() + 3600000 },
 	},
 };
 const objects = new Map();
@@ -134,26 +137,27 @@ async function main() {
 		browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
 			args: ['--no-sandbox'] });
 		await fs.mkdir(screenshots, { recursive: true });
-		async function pageAt(width, signedIn) {
+		async function pageAt(width, name, token) {
 			const context = await browser.newContext({ viewport: { width, height: width < 650 ? 1080 : 1180 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
 			const page = await context.newPage();
 			const errors = [];
 			page.on('pageerror', error => errors.push(error.message));
-			await page.addInitScript(token => {
+			await page.addInitScript(({ name, token }) => {
 				window.Worker = undefined;
-				if (token) localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify({
-					name: 'Aurora', token, expires: Date.now() + 3600000,
+				localStorage.setItem('copa-rinha:account-session:v1', JSON.stringify({
+					name, token, expires: Date.now() + 3600000,
 				}));
-			}, signedIn ? session : null);
+			}, { name, token });
 			await page.routeWebSocket(/^wss:\/\/copa-rinha-showdown\.onrender\.com(?::443)?\/showdown\/websocket$/, ws => {
-				ws.send('|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| Aurora|1|1');
+				ws.send(`|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| ${name}|1|1`);
 			});
-			await page.route('**/*', route => {
+			await page.route('**/*', async route => {
 				const url = new URL(route.request().url());
 				if (url.pathname === '/config/config.js') return route.fulfill({
 					contentType: 'text/javascript',
 					body: "var Config={routes:{client:'play.pokemonshowdown.com'},customcolors:{},whitelist:[]};",
 				});
+				if (await serveNativeSprite(route)) return;
 				return url.origin === origin ? route.continue() : route.abort();
 			});
 			await page.route('https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/**', async route => {
@@ -196,8 +200,8 @@ async function main() {
 			assert.deepEqual(alignment.alignments, ['left', 'center', 'center']);
 			return { page, errors };
 		}
-		const { page, errors } = await pageAt(1440, true);
-		const viewer = await pageAt(390, false);
+		const { page, errors } = await pageAt(1440, 'Aurora', session);
+		const viewer = await pageAt(390, 'Nereu', viewerSession);
 		async function assertNicknameColors(table) {
 			for (const [id, custom] of [['aurora', colors[0]], ['luna', null]]) {
 				const link = page.locator(`${table} a[href="copatrainer-${id}"]`).first();
@@ -218,6 +222,119 @@ async function main() {
 		assert(await viewer.page.locator('#room-copatorneios').evaluate(el => el.scrollWidth <= el.clientWidth));
 		await page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
 		await page.getByRole('heading', { name: 'Aurora' }).waitFor();
+		const openHistory = async target => {
+			await target.getByRole('button', { name: 'Histórico', exact: true }).click();
+			await target.getByRole('heading', { name: 'Histórico de Hall da Fama' }).waitFor();
+		};
+		await openHistory(page);
+		await page.getByText('Nenhuma campanha registrada.').waitFor();
+		assert.equal((await post('edit-campaign-history', { name: 'Aurora', action: 'save' }, viewerSession)).status, 403);
+		assert.equal((await post('edit-campaign-history', { name: 'Aurora', action: 'save' }, admin)).status, 401);
+		await page.getByRole('button', { name: 'Adicionar campanha' }).click();
+		const editor = page.locator('.copa-history-editor');
+		await editor.locator('select').selectOption('legendsza');
+		const slot = editor.getByRole('group', { name: 'Vaga 1' });
+		await slot.getByLabel('Espécie ou forma').fill('Rotom-Wash');
+		await slot.getByLabel('Apelido').fill('Faísca');
+		await slot.getByLabel('Shiny').check();
+		for (const [index, name] of ['Sylveon', 'Clefairy', 'Greninja', 'Kingambit', 'Landorus-Therian'].entries()) {
+			await editor.getByRole('group', { name: `Vaga ${index + 2}` }).getByLabel('Espécie ou forma').fill(name);
+		}
+		assert.equal(await page.getByRole('dialog', { name: 'Enquadrar sprite' }).count(), 0);
+		await slot.getByRole('button', { name: 'Editar recorte da vaga 1' }).click();
+		const crop = page.getByRole('dialog', { name: 'Enquadrar sprite' });
+		const frame = crop.locator('.copa-history-crop-frame');
+		const box = await frame.boundingBox();
+		assert(Math.abs(box.width / box.height - 5 / 3) < 0.01);
+		assert.equal(await crop.locator('input[type=range]').count(), 0);
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, -200);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.55);
+		await page.mouse.up();
+		const transform = () => frame.locator('img').evaluate(img => img.style.transform);
+		assert.notEqual(await transform(), 'translate(0%, 0%) scale(1)');
+		await crop.getByRole('button', { name: 'Restaurar recorte' }).click();
+		assert.equal(await transform(), 'translate(0%, 0%) scale(1)');
+		const devtools = await page.context().newCDPSession(page);
+		await devtools.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+		const touch = (type, spread) => devtools.send('Input.dispatchTouchEvent', {
+			type, touchPoints: type === 'touchEnd' ? [] : [-1, 1].map((direction, id) => ({
+				x: box.x + box.width / 2 + spread * direction, y: box.y + box.height / 2, id,
+			})),
+		});
+		await touch('touchStart', 20);
+		await touch('touchMove', 52);
+		await touch('touchEnd');
+		await devtools.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+		assert.match(await transform(), /scale\([2-4]/);
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, 260);
+		await page.waitForFunction(() => {
+			const style = document.querySelector('.copa-history-crop-frame img')?.style.transform || '';
+			const zoom = Number(/scale\(([0-9.]+)\)/.exec(style)?.[1]);
+			return zoom > 1 && zoom < 2;
+		});
+		await page.screenshot({ path: path.join(screenshots, 'historico-recorte.png') });
+		await crop.getByRole('button', { name: 'Confirmar recorte' }).click();
+		await editor.getByRole('button', { name: 'Salvar campanha' }).click();
+		const history = page.locator('.copa-campaign-history');
+		await history.getByText('Pokémon Legends: Z-A #1').waitFor();
+		let stored = (await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns;
+		assert(stored[0].team[0].crop.zoom > 1);
+		assert(stored[0].team.every(Boolean));
+		assert.equal(stored[0].team[0].species, 'rotomwash');
+		assert.equal(stored[0].team[0].nickname, 'Faísca');
+		const campaignKey = [...objects.keys()].find(key => key.includes('/private/campaigns/v1/'));
+		assert(campaignKey && !objects.get(campaignKey).toString().includes('data:image'));
+
+		await history.getByRole('button', { name: 'Editar', exact: true }).click();
+		await slot.getByLabel('Apelido').fill('Tomada');
+		await editor.locator('input[type=date]').fill('2026-11-30');
+		await slot.getByRole('button', { name: 'Editar recorte da vaga 1' }).click();
+		await crop.getByRole('button', { name: 'Restaurar recorte' }).click();
+		await crop.getByRole('button', { name: 'Cancelar recorte' }).click();
+		await editor.getByRole('button', { name: 'Salvar campanha' }).click();
+		await history.getByText('Tomada', { exact: true }).waitFor();
+		const secondDraft = {
+			id: randomUUID(), revision: '', game: 'legendsza', date: '', team: stored[0].team,
+		};
+		const addCampaign = campaign => post('edit-campaign-history', { name: 'Aurora', action: 'save', campaign }, session);
+		assert.equal((await addCampaign(secondDraft)).status, 200);
+		assert.equal((await addCampaign(secondDraft)).status, 200);
+		assert.equal((await addCampaign({ ...secondDraft, id: randomUUID(), game: 'red' })).status, 200);
+		assert.equal((await addCampaign({ ...secondDraft, id: randomUUID(), date: '2026-11-31' })).status, 400);
+		stored = (await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns;
+		assert.equal(stored.length, 3);
+		assert.equal(stored.find(item => item.number === 1 && item.game === 'legendsza').team[0].crop.zoom,
+			stored.find(item => item.number === 2).team[0].crop.zoom);
+
+		await viewer.page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
+		await openHistory(viewer.page);
+		const publicHistory = viewer.page.locator('.copa-campaign-history');
+		await publicHistory.getByText('Tomada', { exact: true }).waitFor();
+		assert.equal(await publicHistory.locator('tr').first().locator('th').textContent(), 'Pokémon Red #1');
+		assert.equal(await publicHistory.getByRole('button', { name: 'Editar', exact: true }).count(), 0);
+		assert.equal(await publicHistory.getByRole('button', { name: 'Adicionar campanha' }).count(), 0);
+		await publicHistory.locator('tr').first().locator('img').evaluateAll(imgs => Promise.all(imgs.map(img => img.decode())));
+		const scrollArea = publicHistory.getByRole('region', { name: 'Campanhas' });
+		assert(await scrollArea.evaluate(el => el.scrollWidth > el.clientWidth));
+		await scrollArea.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+		await scrollArea.getByText('Landorus-Therian', { exact: true }).first().waitFor();
+		await scrollArea.evaluate(el => { el.scrollLeft = 0; });
+		await viewer.page.screenshot({ path: path.join(screenshots, 'historico-celular.png') });
+		await viewer.page.getByRole('button', { name: 'Fechar perfil' }).click();
+
+		await page.getByRole('button', { name: 'Visão geral', exact: true }).click();
+		await openHistory(page);
+		await history.getByText('Pokémon Legends: Z-A #2').waitFor();
+		await page.screenshot({ path: path.join(screenshots, 'historico-desktop.png') });
+		page.once('dialog', dialog => dialog.accept());
+		await history.locator('tr').filter({ hasText: 'Pokémon Legends: Z-A #2' }).getByRole('button', { name: 'Excluir' }).click();
+		await history.getByText('Pokémon Legends: Z-A #2', { exact: true }).waitFor({ state: 'detached' });
+		assert.equal((await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns.length, 2);
+		await page.getByRole('button', { name: 'Insígnias', exact: true }).click();
+
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
 		const file = path.join(root, 'assets/copa-rinha/avatars/oguri-cap.png');
 		await page.getByRole('group', { name: 'Foto de torneio · 5:2' }).getByLabel('Escolher foto').setInputFiles(file);
@@ -322,6 +439,7 @@ async function main() {
 		delete require.cache[require.resolve(accountModule)];
 		delete require.cache[require.resolve(path.join(serverRoot, 'dist/server/copa-tournaments.js'))];
 		const restored = await load();
+		assert.equal((await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns.length, 2);
 		assert.equal(restored.status, 'closed');
 		assert.deepEqual(restored.bracket, tournament.bracket);
 		assert.equal(restored.direct[0].score[0], 4);
@@ -361,6 +479,7 @@ async function main() {
 		assert.equal(updated.tieOrder[1], 'novaaurora');
 		assert(updated.qualified.includes('novaaurora'));
 		assert(updated.bracket[0].players.includes('novaaurora'));
+		assert.equal((await (await post('campaign-history', { name: 'Nova_Aurora' })).json()).campaigns.length, 2);
 		const movedPhoto = await get(`photos/novaaurora.jpg?v=${photoVersion}`);
 		assert.equal(movedPhoto.status, 200);
 		assert.deepEqual(Buffer.from(await movedPhoto.arrayBuffer()),
@@ -390,7 +509,7 @@ async function main() {
 		assert.equal(registryAfterDelete.deletedNicknames.contaduplicadaqa.released, true);
 		assert([...objects.keys()].some(key => key.includes('/private/deletion-backups/contaduplicadaqa/')));
 		assert.deepEqual([...errors, ...viewer.errors], []);
-		console.log('Copa tournaments: permissions, photo crop/upload/removal, shared cache, cross-session updates, bracket corrections and persisted reload passed.');
+		console.log('Copa tournaments and campaign history passed, including owner writes, mouse/pinch crop, mobile reading and R2 reload.');
 	} finally {
 		await browser?.close();
 		web?.close();

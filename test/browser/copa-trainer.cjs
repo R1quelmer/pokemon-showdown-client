@@ -151,7 +151,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			await heading.waitFor();
 			await page.waitForFunction(() => getComputedStyle(document.querySelector('#room-copatrainer-alice h1')).color === 'rgb(140, 240, 189)');
 			assert.equal(await page.locator('#room-copamembers [data-copa-name=alice]').evaluate(el=>getComputedStyle(el).color),'rgb(140, 240, 189)');
-			assert.deepEqual(await trainer.locator('nav button').allTextContents(), ['Insígnias','Visão geral','Replays']);
+			assert.deepEqual(await trainer.locator('nav button').allTextContents(), ['Insígnias','Visão geral','Replays','Histórico']);
 			await assertSpriteElementsLoaded(page, '#room-copatrainer-alice img[src$="/oguri-cap.png"]');
 			await trainer.locator('.copa-trainer-duo [data-profile-tight]').nth(1).waitFor();
 			const dream = trainer.getByRole('region',{name:'Hall da Fama de Unova'});

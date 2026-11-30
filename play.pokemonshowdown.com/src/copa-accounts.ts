@@ -22,6 +22,16 @@ interface Session {
 	expires: number;
 }
 export interface CopaPartner { species: string; shiny: boolean }
+export interface CopaCampaignCrop { x: number; y: number; zoom: number }
+export interface CopaCampaignPokemon extends CopaPartner { nickname: string; crop: CopaCampaignCrop }
+export interface CopaCampaign {
+	id: string;
+	revision: string;
+	game: string;
+	number: number;
+	date: string;
+	team: (CopaCampaignPokemon | null)[];
+}
 export interface CopaProfile { name: string; avatar: string; partner?: CopaPartner; nicknameColor?: string }
 export const COPA_REGIONS = [
 	'Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Hisui', 'Paldea',
@@ -101,6 +111,16 @@ export const CopaAccounts = new class {
 		const session = this.read();
 		return !!(Config.copaRinhaLocalNames && session && toID(session.name) === toID(name) &&
 			toID(session.name) === PS.user.userid && PS.user.named);
+	}
+	async campaignHistory(name: string): Promise<CopaCampaign[]> {
+		return (await this.request('campaign-history', { name })).campaigns;
+	}
+	async editCampaignHistory(
+		name: string, action: 'save' | 'delete', campaign: Omit<CopaCampaign, 'number'>
+	): Promise<CopaCampaign[]> {
+		const session = this.read();
+		if (!session || !this.ownsProfile(name)) throw new Error('Entre com a conta dona deste histórico.');
+		return (await this.request('edit-campaign-history', { name, action, campaign }, session.token)).campaigns;
 	}
 	async saveTrainer(card: Pick<CopaTrainerCard, 'bio' | 'banner'>): Promise<CopaTrainerCard> {
 		const session = this.read();

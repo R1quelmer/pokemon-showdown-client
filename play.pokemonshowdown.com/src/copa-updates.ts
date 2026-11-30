@@ -1,5 +1,6 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-30', text: 'A aba Histórico do perfil reúne seus times e campanhas dos jogos Pokémon.' },
 	{ date: '2026-11-30', text: 'O ajuste de tamanho dos três parceiros também funciona sem os dados de recorte.' },
 	{ date: '2026-11-29', text: 'Os nicknames ganharam cores mais limpas. O dourado continua no perfil e no chat.' },
 	{ date: '2026-11-29', text: 'Meowscarada, Zoroark de Hisui e Blaziken aparecem maiores como parceiros.' },
