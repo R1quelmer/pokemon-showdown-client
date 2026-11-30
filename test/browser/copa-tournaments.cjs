@@ -164,8 +164,11 @@ async function main() {
 			}, { name, token });
 			await page.routeWebSocket(/^wss:\/\/copa-rinha-showdown\.onrender\.com(?::443)?\/showdown\/websocket$/, ws => {
 				ws.send(`|formats|,1|Copa Rinha|[Gen 9] Copa Rinha II,e\n|updateuser| ${name}|1|1`);
-				ws.onMessage(raw => {
-					if (String(raw).trim() === '|/cmd copaavatars') ws.send('|queryresponse|copaavatars|["marnie","oguri-cap"]');
+				ws.onMessage(async raw => {
+					if (String(raw).trim() === '|/cmd copaavatars') {
+						const names = await require(accountModule).copaAccounts.catalogAvatarNames();
+						ws.send('|queryresponse|copaavatars|' + JSON.stringify(['marnie', 'oguri-cap', ...names]));
+					}
 				});
 			});
 			await page.route('**/*', async route => {
@@ -177,7 +180,7 @@ async function main() {
 				if (await serveNativeSprite(route)) return;
 				return url.origin === origin ? route.continue() : route.abort();
 			});
-			await page.route('https://copa-rinha-showdown.onrender.com/copa-rinha/accounts/**', async route => {
+			await page.route(/^https:\/\/copa-rinha-showdown\.onrender\.com\/(copa-rinha\/accounts\/|avatars\/)/, async route => {
 				const url = new URL(route.request().url());
 				const response = await route.fetch({ url: origin + url.pathname + url.search,
 					headers: { ...route.request().headers(), Origin: origin } });
@@ -688,8 +691,100 @@ async function main() {
 		assert.equal((await post('recover', { recovery: code, password: newPassword })).status, 401);
 		assert.equal((await post('login', { name: source, password: newPassword })).status, 200);
 
+		const avatars = page.getByRole('region', { name: 'Catálogo de avatares' });
+		const avatarAdmin = value => post('admin', value, admin);
+		assert.equal((await post('admin', { action: 'list-avatars' }, viewerSession)).status, 403);
+		await avatars.getByRole('button', { name: 'Carregar catálogo' }).click();
+		await avatars.getByText('Oguri Cap', { exact: true }).waitFor();
+		const { PNG } = require(path.join(serverRoot, 'node_modules/pngjs'));
+		const avatarFile = (color, left = 20) => {
+			const png = new PNG({ width: 80, height: 80 });
+			png.data.fill(0);
+			for (let y = 12; y < 76; y++) {
+				for (let x = left; x < 56; x++) png.data.set([...color, 255], (y * 80 + x) * 4);
+			}
+			return { name: 'avatar.png', mimeType: 'image/png', buffer: PNG.sync.write(png) };
+		};
+		const original = avatarFile([64, 180, 255]);
+		const replacement = avatarFile([140, 240, 189], 30);
+		const upload = avatars.getByLabel('Imagem PNG');
+		const preview = avatars.getByAltText('Prévia do avatar');
+		await upload.setInputFiles({ ...original, buffer: Buffer.from('PNG inválido') });
+		await avatars.getByText('O arquivo deve ser um PNG válido.', { exact: true }).waitFor();
+		assert(await avatars.getByRole('button', { name: 'Cadastrar avatar' }).isDisabled());
+		await avatars.getByLabel('Identificador').fill('sprite-qa');
+		await avatars.getByLabel('Nome do avatar').fill('Sprite QA');
+		await upload.setInputFiles(original);
+		await preview.waitFor();
+		assert.match(await preview.getAttribute('src'), /^blob:/);
+		assert.equal((await (await avatarAdmin({ action: 'list-avatars' })).json()).avatars.length, 0);
+		page.once('dialog', dialog => dialog.accept());
+		await avatars.getByRole('button', { name: 'Cadastrar avatar' }).click();
+		await avatars.getByText('Avatar publicado.', { exact: true }).waitFor();
+		const firstAvatar = (await (await avatarAdmin({ action: 'list-avatars' })).json()).avatars[0];
+		assert.equal(firstAvatar.name, 'Sprite QA');
+		assert.equal((await avatarAdmin({
+			action: 'create-avatar', id: 'sprite-qa', name: 'Duplicado', image: original.buffer.toString('base64'),
+		})).status, 409);
+		await avatars.getByRole('button', { name: 'Editar Sprite QA' }).click();
+		await avatars.getByLabel('Nome do avatar').fill('Sprite Copa QA');
+		await upload.setInputFiles(replacement);
+		await preview.evaluate(img => img.decode());
+		page.once('dialog', dialog => dialog.accept());
+		await avatars.getByRole('button', { name: 'Salvar avatar' }).click();
+		await avatars.getByRole('button', { name: 'Editar Sprite Copa QA' }).waitFor();
+		const edited = (await (await avatarAdmin({ action: 'list-avatars' })).json()).avatars[0];
+		assert.notEqual(edited.revision, firstAvatar.revision);
+		const asset = '/avatars/copa-avatar-sprite-qa.png';
+		const cropResponse = await fetch(origin + asset + '?crop=1');
+		assert.deepEqual((await cropResponse.json()).slice(0, 6), [80, 80, 30, 56, 12, 76]);
+		const spriteResponse = await fetch(origin + asset);
+		assert.equal(spriteResponse.headers.get('content-type'), 'image/png');
+		assert.equal((await fetch(origin + asset, { headers: { 'If-None-Match': spriteResponse.headers.get('etag') } })).status, 304);
+		assert((await spriteResponse.arrayBuffer()).byteLength > 0);
+
+		const member = await pageAt(390, 'Nereu', viewerSession);
+		await member.page.evaluate(() => PS.join('copatrainer-nereu'));
+		await member.page.getByRole('button', { name: 'Editar perfil' }).click();
+		await member.page.getByRole('button', { name: 'Escolher avatar' }).click();
+		await member.page.getByLabel('Pesquisar avatar').fill('sprite-qa');
+		await member.page.getByRole('button', { name: 'sprite-qa', exact: true }).click();
+		await member.page.getByLabel('Espécie ou forma').fill('Sylveon');
+		const duo = member.page.locator('.copa-editor-duo');
+		await duo.locator('.copa-online-avatar[data-profile-tight] img').evaluate(img => img.decode());
+		await duo.locator('.copa-partner-sprite[data-profile-tight]').waitFor();
+		assert(await duo.evaluate(pair => {
+			const [trainer, partner] = [...pair.children].map(element => element.getBoundingClientRect());
+			return Math.abs(trainer.bottom - partner.bottom) < 1;
+		}));
+		await member.page.getByRole('button', { name: 'Salvar perfil' }).click();
+		await member.page.locator('#room-copatrainer-nereu .copa-trainer-duo img[src*="copa-avatar-sprite-qa"]').waitFor();
+		const deletion = { action: 'delete-avatar', id: edited.id, revision: edited.revision, currentName: edited.name };
+		assert.equal((await avatarAdmin(deletion)).status, 409);
+		await avatars.getByRole('button', { name: 'Carregar catálogo' }).click();
+		await avatars.getByText('sprite-qa · Em uso por 1').waitFor();
+		assert(await avatars.getByRole('button', { name: 'Excluir Sprite Copa QA' }).isDisabled());
+		await member.page.getByRole('button', { name: 'Editar perfil' }).click();
+		await member.page.getByRole('button', { name: 'Escolher avatar' }).click();
+		await member.page.getByLabel('Pesquisar avatar').fill('oguri');
+		await member.page.getByRole('button', { name: 'oguri-cap', exact: true }).click();
+		await member.page.getByRole('button', { name: 'Salvar perfil' }).click();
+		await member.page.locator('#room-copatrainer-nereu .copa-trainer-duo img[src*="oguri-cap"]').waitFor();
+		await avatars.getByRole('button', { name: 'Carregar catálogo' }).click();
+		await avatars.getByText('sprite-qa · Disponível').waitFor();
+		page.once('dialog', dialog => dialog.dismiss());
+		await avatars.getByRole('button', { name: 'Excluir Sprite Copa QA' }).click();
+		assert.equal((await (await avatarAdmin({ action: 'list-avatars' })).json()).avatars.length, 1);
+		page.once('dialog', dialog => dialog.accept());
+		await avatars.getByRole('button', { name: 'Excluir Sprite Copa QA' }).click();
+		await avatars.getByText('Avatar removido do catálogo.', { exact: true }).waitFor();
+		delete require.cache[require.resolve(accountModule)];
+		assert.deepEqual((await (await avatarAdmin({ action: 'list-avatars' })).json()).avatars, []);
+		assert.equal((await fetch(origin + asset)).status, 200);
+		assert.deepEqual(member.errors, []);
+
 		assert.deepEqual([...errors, ...viewer.errors], []);
-		console.log('Copa tournaments and campaign history passed, including owner writes, mouse/pinch crop, mobile reading, R2 reload, and confirmed one-time password recovery.');
+		console.log('Copa tournaments and campaign history passed, including owner writes, mouse/pinch crop, mobile reading, R2 reload, one-time password recovery, and avatar catalog publication and protection.');
 	} finally {
 		await browser?.close();
 		web?.close();

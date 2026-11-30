@@ -432,6 +432,19 @@ function alignCopaProfilePair(frame: HTMLElement) {
 type CopaSpriteCrop = [number, number, number, number, number, number, [number, number, number][]];
 let copaProfileCrops: Promise<Record<string, CopaSpriteCrop>> | undefined;
 
+const copaCatalogCrops = new window.Map<string, { expires: number, crop: Promise<CopaSpriteCrop | undefined> }>();
+
+function copaCatalogCrop(url: string) {
+	const cached = copaCatalogCrops.get(url);
+	if (cached && cached.expires > Date.now()) return cached.crop;
+	if (copaCatalogCrops.size >= 64) copaCatalogCrops.delete(copaCatalogCrops.keys().next().value!);
+	const crop = window.fetch(`${url}?crop=1`).then(response =>
+		response.ok ? response.json() as Promise<CopaSpriteCrop> : undefined
+	).catch(() => undefined);
+	copaCatalogCrops.set(url, { expires: Date.now() + 60000, crop });
+	return crop;
+}
+
 /** Use bounds precomputed from the PNGs, independent of CDN CORS headers. */
 function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale = 1) {
 	if (image.dataset.profileFit) return;
@@ -451,14 +464,16 @@ function fitCopaProfileSprite(image: HTMLImageElement, size = 104, partnerScale 
 		}
 	}
 
-	copaProfileCrops ||= window.fetch('/assets/copa-rinha/profile-crops.json').then(response => (
-		response.ok ? response.json() as Promise<Record<string, CopaSpriteCrop>> : Promise.reject(new Error('Sprite crops'))
-	)).catch(() => {
-		copaProfileCrops = undefined;
-		return {};
-	});
-	void copaProfileCrops.then(crops => {
-		const crop = crops[key];
+	const cropPromise = /^\/avatars\/copa-avatar-[a-z0-9][a-z0-9-]{0,31}\.png$/.test(path) ?
+		copaCatalogCrop(image.src) : (
+			(copaProfileCrops ||= window.fetch('/assets/copa-rinha/profile-crops.json').then(response => (
+				response.ok ? response.json() as Promise<Record<string, CopaSpriteCrop>> : Promise.reject(new Error('Sprite crops'))
+			)).catch(() => {
+				copaProfileCrops = undefined;
+				return {};
+			})).then(crops => (crops as Record<string, CopaSpriteCrop>)[key])
+		);
+	void cropPromise.then(crop => {
 		if (!frame || !image.isConnected || new URL(image.src).pathname !== path) return;
 		if (!crop) {
 			image.dataset.profileFit = 'unavailable';
@@ -749,7 +764,7 @@ class CopaAvatarPicker extends preact.Component<{ avatar: string, choose: (avata
 	private toggle = () => {
 		const open = !this.state.open;
 		this.setState({ open });
-		if (open && !this.state.names) void copaAvatarCatalog().then(names => this.setState({ names }));
+		if (open) void copaAvatarCatalog().then(names => this.setState({ names }));
 	};
 	override render() {
 		const { avatar, choose } = this.props;
@@ -778,7 +793,7 @@ class CopaAvatarPicker extends preact.Component<{ avatar: string, choose: (avata
 							onClick={() => { choose(name); this.setState({ open: false }); }}
 						>
 							<img src={Dex.resolveAvatar(name)} alt="" />
-							<span>{name}</span>
+							<span>{name.replace(/^copa-avatar-(.+)\.png$/, '$1')}</span>
 						</button>)}
 					</div>
 					{matches.length > pageSize && <div class="copa-trainer-actions">

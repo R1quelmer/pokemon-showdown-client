@@ -10,7 +10,7 @@ const id = 'a'.repeat(32);
 // Synthetic protocol fixture exercises native reconstruction of all four mechanics.
 const log = [
 	'|init|battle', '|gametype|singles', '|gen|9', '|tier|[Copa Rinha] National Dex ZA',
-	'|player|p1|Alice|1', '|player|p2|Bob|2', '|teamsize|p1|2', '|teamsize|p2|1',
+	'|player|p1|Alice|copa-avatar-sprite-qa.png', '|player|p2|Bob|2', '|teamsize|p1|2', '|teamsize|p2|1',
 	'|start', '|switch|p1a: Venusaur|Venusaur, L100|100/100', '|switch|p2a: Pikachu|Pikachu, L100|100/100',
 	'|turn|1', '|-mega|p1a: Venusaur|Venusaur|Venusaurite', '|detailschange|p1a: Venusaur|Venusaur-Mega, L100',
 	'|turn|2', '|-zpower|p2a: Pikachu', '|move|p2a: Pikachu|Catastropika|p1a: Venusaur',
@@ -64,6 +64,7 @@ const replay = {
 				}
 			});
 			await page.goto(`http://127.0.0.1:${server.address().port}/replay.html?id=${id}`);
+			await page.locator('.trainersprite[style*="onrender.com/avatars/copa-avatar-sprite-qa.png"]').first().waitFor();
 			await page.waitForFunction(() => document.getElementById('status').textContent === 'Replay carregado.');
 			const assertCounter = async () => {
 				assert.equal(await page.locator('#turn').inputValue(), String(await page.evaluate(() => Math.max(0, testBattle.turn))));

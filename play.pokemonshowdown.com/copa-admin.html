@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://copa-rinha-showdown.onrender.com; img-src 'self' https://play.pokemonshowdown.com; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Administração de contas — Copa Rinha</title><link rel="stylesheet" href="style/copa-replay.css"><link rel="stylesheet" href="style/copa-team.css"><link rel="stylesheet" href="style/copa-accounts.css"><main><header class="site-header"><a href="copa-rinha.html">Copa Rinha</a></header><h1>Administração de contas</h1><p>Acesso administrativo exclusivo da Copa Rinha. Não use senhas do Showdown.</p>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://copa-rinha-showdown.onrender.com; img-src 'self' blob: https://play.pokemonshowdown.com https://copa-rinha-showdown.onrender.com; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Administração de contas — Copa Rinha</title><link rel="stylesheet" href="style/copa-replay.css"><link rel="stylesheet" href="style/copa-team.css"><link rel="stylesheet" href="style/copa-accounts.css"><main><header class="site-header"><a href="copa-rinha.html">Copa Rinha</a></header><h1>Administração de contas</h1><p>Acesso administrativo exclusivo da Copa Rinha. Não use senhas do Showdown.</p>
 <label>Chave administrativa <input id="admin-key" type="password" autocomplete="off"></label>
 <section aria-labelledby="nickname-heading">
 	<h2 id="nickname-heading">Gerenciamento de contas</h2>
@@ -48,4 +48,29 @@
 		<button type="submit">Salvar alterações do perfil</button>
 	</form>
 </section>
-</main><script src="js/copa-account-pages.js"></script></html>
+<section id="avatar-catalog" aria-labelledby="avatar-catalog-heading">
+	<h2 id="avatar-catalog-heading">Catálogo de avatares</h2>
+	<p>Use pixel art no padrão do Showdown. O arquivo deve ser um PNG estático de 80 × 80 pixels, com fundo transparente e até 50 KB.</p>
+	<button type="button" id="avatar-catalog-load">Carregar catálogo</button>
+	<p id="avatar-catalog-status" role="status"></p>
+	<div id="avatar-catalog-list" class="avatar-catalog-list" hidden></div>
+	<div id="avatar-catalog-pages" class="avatar-catalog-actions" hidden>
+		<button type="button" id="avatar-catalog-previous">Anterior</button>
+		<span id="avatar-catalog-page"></span>
+		<button type="button" id="avatar-catalog-next">Próxima</button>
+	</div>
+	<form id="avatar-catalog-form" hidden>
+		<h3 id="avatar-catalog-editor">Cadastrar avatar</h3>
+		<label>Identificador <input name="id" type="text" maxlength="32" pattern="[a-z0-9][a-z0-9\-]{0,31}" required aria-describedby="avatar-id-help"></label>
+		<p id="avatar-id-help">Use letras minúsculas, números e hífens. Comece com uma letra ou número.</p>
+		<label>Nome do avatar <input name="name" type="text" maxlength="60" required></label>
+		<label>Imagem PNG <input name="image" type="file" accept="image/png"></label>
+		<img id="avatar-catalog-preview" class="avatar-catalog-sprite" width="80" height="80" alt="Prévia do avatar" hidden>
+		<p id="avatar-catalog-image-status" role="status"></p>
+		<div class="avatar-catalog-actions">
+			<button type="submit" id="avatar-catalog-save">Cadastrar avatar</button>
+			<button type="button" id="avatar-catalog-cancel" hidden>Cancelar edição</button>
+		</div>
+	</form>
+</section>
+</main><script src="js/copa-account-pages.js"></script><script src="js/copa-admin-avatars.js"></script></html>

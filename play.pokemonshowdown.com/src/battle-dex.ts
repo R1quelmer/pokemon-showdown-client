@@ -615,6 +615,10 @@ export const Dex = new class implements ModdedDex {
 	}
 
 	resolveAvatar(avatar: string, participant?: string): string {
+		if ((window.Config?.copaRinhaLocalNames || window.Config?.copaRinhaReplay) &&
+			/^copa-avatar-[a-z0-9][a-z0-9-]{0,31}\.png$/.test(avatar)) {
+			return `https://copa-rinha-showdown.onrender.com/avatars/${avatar}`;
+		}
 		if (avatar === 'oguri-cap' && window.Config?.copaRinhaLocalNames) return '/assets/copa-rinha/avatars/oguri-cap.png';
 		const local = participant && window.CopaRinhaAvatars?.resolve(participant);
 		if (local) return local;

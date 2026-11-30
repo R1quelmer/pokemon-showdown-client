@@ -958,7 +958,7 @@ export class ChatTextEntry extends preact.Component<{
 		/** the text left of the cursor after tab completing */
 		cursor: string,
 	} | null = null;
-	private avatarCatalog?: { userid: ID, names: string[] };
+	private avatarCatalog?: { userid: ID, names: string[], expires: number };
 	private avatarSuggestions: string[] = [];
 	private avatarSelection = -1;
 	private avatarQuery = '';
@@ -972,8 +972,9 @@ export class ChatTextEntry extends preact.Component<{
 		this.avatarQuery = value;
 		if (match) {
 			const userid = PS.user.userid;
-			if (this.avatarCatalog?.userid !== userid) {
-				const catalog = { userid, names: [] as string[] };
+			if (this.avatarCatalog?.userid !== userid || this.avatarCatalog.expires <= Date.now()) {
+				const previousNames = this.avatarCatalog?.userid === userid ? this.avatarCatalog.names : [];
+				const catalog = { userid, names: previousNames, expires: Date.now() + 30000 };
 				this.avatarCatalog = catalog;
 				void copaAvatarCatalog().then(names => {
 					if (this.avatarCatalog !== catalog || !this.base) return;
