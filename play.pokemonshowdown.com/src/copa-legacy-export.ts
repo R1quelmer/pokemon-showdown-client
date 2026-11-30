@@ -67,9 +67,15 @@ async function copaLegacyPng(height: number, draw: (write: (strip: ImageData) =>
 }
 
 async function loadCopaLegacySprite(pokemon: CopaLegacyPokemon) {
+	const source = new URL(pokemon.url, location.href);
+	const official = source.hostname === 'play.pokemonshowdown.com' &&
+		/^\/sprites\/gen5(?:-shiny)?\/[a-z0-9][a-z0-9-]{0,63}\.png$/.test(source.pathname);
+	const url = official ?
+		new URL(`https://copa-rinha-showdown.onrender.com/copa-rinha/legacy-sprites${source.pathname.slice(8)}`) :
+		source;
 	const image = new Image();
-	if (new URL(pokemon.url, location.href).origin !== location.origin) image.crossOrigin = 'anonymous';
-	image.src = pokemon.url;
+	if (url.origin !== location.origin) image.crossOrigin = 'anonymous';
+	image.src = url.href;
 	try {
 		await image.decode();
 	} catch {

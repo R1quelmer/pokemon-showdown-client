@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const {chromium} = require('playwright');
-const {serveNativeSprite, assertSpriteElementsLoaded} = require('./copa-sprite-assets.cjs');
+const {serveNativeSprite, assertSpriteElementsLoaded, loadSprite, manifest} = require('./copa-sprite-assets.cjs');
 
 const root = path.resolve(__dirname, '../../play.pokemonshowdown.com');
 const endpoint = 'https://copa-rinha-showdown.onrender.com';
@@ -14,8 +14,17 @@ const pokemon = (species, shiny = false) => ({species, shiny});
 const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmegax'), pokemon('rotomwash', true),
 	pokemon('kingambit'), pokemon('landorustherian')];
 
+const spriteGateway = process.env.COPA_LEGACY_SPRITE_GATEWAY;
+const handleSprite = spriteGateway && require(spriteGateway).handleCopaLegacySprite;
+if (handleSprite) global.Config = { copaRinhaSingleFormat:true };
+async function upstreamSprite(url) {
+	const sprite = new URL(url).pathname.slice('/sprites/'.length);
+	return manifest.assets[sprite] ? new Response(await loadSprite(sprite)) : new Response(null, {status:404});
+}
+
 (async () => {
 	const server = http.createServer(async (req, res) => {
+		if (handleSprite && handleSprite(req, res, upstreamSprite)) return;
 		const pathname = new URL(req.url, 'http://localhost').pathname;
 		const file = path.resolve(root, pathname === '/' ? 'index.html' : '.' + pathname);
 		if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
@@ -38,8 +47,9 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			page.on('pageerror', error => errors.push(error.message));
 			const initial = {region:'Unova', dreamTeam:team, banner:'', bio:'Treinadora de Unova. Minha dupla é Oguri Cap e Sylveon.'};
 			let card = structuredClone(initial), socket, nicknameColor;
+			const exportRequests = new Set();
 			const exportTeam = team.map((pokemon, index) => ({
-				...pokemon, nickname: ['Aurora do Vento', '', 'Chama Incandescente', 'Faísca do Horizonte', '', 'Guardião das Nuvens'][index],
+				...pokemon, species: index === 0 ? 'charizard' : pokemon.species, shiny: index === 2 || pokemon.shiny, nickname: ['Aurora do Vento', '', 'Chama Incandescente', 'Faísca do Horizonte', '', 'Guardião das Nuvens'][index],
 				crop: index === 3 ? {x:0.10,y:-0.14,zoom:1.55} : {x:0,y:0,zoom:1},
 			}));
 			const campaign = (game, number) => ({id:game+number, game, number, team:exportTeam});
@@ -104,7 +114,15 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				}
 				if (url.pathname.endsWith('/config/config.js')) return route.fulfill({contentType:'text/javascript',body:
 					"var Config={customcolors:{},whitelist:[],routes:{client:'play.pokemonshowdown.com'},defaultserver:{id:'showdown',host:'sim3.psim.us',port:443}};"});
-				if (await serveNativeSprite(route)) return;
+				if (url.origin === endpoint && url.pathname.startsWith('/copa-rinha/legacy-sprites/')) {
+					exportRequests.add(url.pathname.split('/legacy-sprites/')[1]);
+					if (handleSprite) return route.fulfill({response:await route.fetch({url:origin + url.pathname})});
+					const sprite = url.pathname.slice('/copa-rinha/legacy-sprites/'.length);
+					if (!manifest.assets[sprite]) return route.fulfill({status:404});
+					return route.fulfill({body:await loadSprite(sprite), contentType:'image/png',
+						headers:{'access-control-allow-origin':'*'}});
+				}
+				if (await serveNativeSprite(route, false)) return;
 				return url.origin === origin ? route.continue() : route.abort();
 			});
 			await page.goto(origin);
@@ -229,6 +247,10 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				return png;
 			};
 			const demo = await exportPng(792);
+			await legacy.getByRole('img', {name:'Charizard', exact:true}).first().evaluate(image => image.decode());
+			for (const sprite of ['gen5/charizard.png','gen5-shiny/charizard-megax.png','gen5-shiny/rotom-wash.png']) {
+				assert(exportRequests.has(sprite), sprite);
+			}
 			if (process.env.COPA_LEGACY_EXPORT_DEMO && width === 1440) {
 				await fs.writeFile(process.env.COPA_LEGACY_EXPORT_DEMO, demo);
 			}
