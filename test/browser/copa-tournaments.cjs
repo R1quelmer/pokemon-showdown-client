@@ -230,6 +230,8 @@ async function main() {
 		await page.getByText('Nenhuma campanha registrada.').waitFor();
 		assert.equal((await post('edit-campaign-history', { name: 'Aurora', action: 'save' }, viewerSession)).status, 403);
 		assert.equal((await post('edit-campaign-history', { name: 'Aurora', action: 'save' }, admin)).status, 401);
+		assert.equal(await page.getByRole('button', { name: 'Adicionar campanha' }).count(), 0);
+		await page.getByRole('button', { name: 'Editar campanhas' }).click();
 		await page.getByRole('button', { name: 'Adicionar campanha' }).click();
 		const editor = page.locator('.copa-history-editor');
 		await editor.locator('select').selectOption('legendsza');
@@ -316,6 +318,19 @@ async function main() {
 		assert.equal(await publicHistory.locator('tr').first().locator('th').textContent(), 'Pokémon Red #1');
 		assert.equal(await publicHistory.getByRole('button', { name: 'Editar', exact: true }).count(), 0);
 		assert.equal(await publicHistory.getByRole('button', { name: 'Adicionar campanha' }).count(), 0);
+		assert.equal(await publicHistory.getByRole('button', { name: 'Editar campanhas' }).count(), 0);
+		assert.equal(await publicHistory.locator('tr').first().locator('.copa-history-card').count(), 6);
+		const dimensions = await publicHistory.locator('tr').first().locator('.copa-history-card').evaluateAll(cards =>
+			cards.map(card => {
+				const { width, height } = card.getBoundingClientRect();
+				const frame = card.querySelector('.copa-history-frame').getBoundingClientRect();
+				return { width, height, ratio: frame.width / frame.height };
+			}));
+		dimensions.forEach(card => {
+			assert(Math.abs(card.width - dimensions[0].width) < 1);
+			assert(Math.abs(card.height - dimensions[0].height) < 1);
+			assert(Math.abs(card.ratio - 5 / 3) < 0.03);
+		});
 		await publicHistory.locator('tr').first().locator('img').evaluateAll(imgs => Promise.all(imgs.map(img => img.decode())));
 		const scrollArea = publicHistory.getByRole('region', { name: 'Campanhas' });
 		assert(await scrollArea.evaluate(el => el.scrollWidth > el.clientWidth));
@@ -328,11 +343,24 @@ async function main() {
 		await page.getByRole('button', { name: 'Visão geral', exact: true }).click();
 		await openHistory(page);
 		await history.getByText('Pokémon Legends: Z-A #2').waitFor();
+		const assertCleanHistory = async () => {
+			for (const name of ['Editar', 'Excluir', 'Adicionar campanha', 'Concluir edição']) {
+				assert.equal(await history.getByRole('button', { name, exact: true }).count(), 0);
+			}
+		};
+		await assertCleanHistory();
 		await page.screenshot({ path: path.join(screenshots, 'historico-desktop.png') });
+		await history.getByRole('button', { name: 'Editar campanhas' }).click();
+		await history.getByRole('button', { name: 'Concluir edição' }).click();
+		await assertCleanHistory();
+		assert.deepEqual((await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns, stored);
+		await history.getByRole('button', { name: 'Editar campanhas' }).click();
 		page.once('dialog', dialog => dialog.accept());
 		await history.locator('tr').filter({ hasText: 'Pokémon Legends: Z-A #2' }).getByRole('button', { name: 'Excluir' }).click();
 		await history.getByText('Pokémon Legends: Z-A #2', { exact: true }).waitFor({ state: 'detached' });
 		assert.equal((await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns.length, 2);
+		await history.getByRole('button', { name: 'Concluir edição' }).click();
+		await assertCleanHistory();
 		await page.getByRole('button', { name: 'Insígnias', exact: true }).click();
 
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
