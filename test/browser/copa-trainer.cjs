@@ -71,7 +71,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 						{id:'blue-1', game:'blue', number:1, team:Array(6).fill(null)},
 						{id:'blue-2', game:'blue', number:2, team:Array(6).fill(null)},
 					]}});
-					if (action === 'edit-trainer') {
+					if (action === 'save-profile') {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
 						const changes = route.request().postDataJSON().card;
 							assert.deepEqual(Object.keys(changes).sort(), ['banner','bio']);
@@ -233,7 +233,8 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			await editor.getByLabel('Biografia').fill('Biografia atualizada.');
 			assert.equal(await editor.getByLabel('Pokémon 1').count(),0);
 			assert.equal(await editor.getByLabel('Região de origem').count(),0);
-			await editor.getByLabel('Fundo do cabeçalho').setInputFiles(path.join(root,'assets/copa-rinha/poliwhirl-wallpaper.jpg'));
+			await editor.getByLabel('Escolher fundo').setInputFiles(path.join(root,'assets/copa-rinha/poliwhirl-wallpaper.jpg'));
+			await editor.getByRole('button',{name:'Confirmar recorte'}).click();
 			await page.waitForFunction(() => document.querySelector('.copa-trainer-header').style.backgroundImage.includes('data:image/jpeg'));
 			await popup.waitFor({state:'hidden'});
 			await capture('editar', editor);

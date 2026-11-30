@@ -62,3 +62,5 @@ html.copa-rinha .copa-trainer .copa-history-heading h2 {margin:0}
 	.copa-history-slot-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 	.copa-history-table-scroll th {width:90px}
 }
+
+.copa-history-crop-frame img.copa-profile-crop-image {object-fit:fill;image-rendering:auto;max-width:none;max-height:none}

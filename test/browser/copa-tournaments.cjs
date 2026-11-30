@@ -57,6 +57,7 @@ function listen(server) {
 }
 
 async function main() {
+	let rejectProfilePhoto = false;
 	const s3 = http.createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://localhost');
 		const key = url.pathname;
@@ -82,6 +83,9 @@ async function main() {
 		if (req.headers['if-none-match'] === '*' && current ||
 			req.headers['if-match'] && (!current || req.headers['if-match'] !== hash(current))) {
 			return res.writeHead(412).end();
+		}
+		if (rejectProfilePhoto && key.includes('/photos/')) {
+			return res.writeHead(403, { 'Content-Type': 'application/xml' }).end('<Error><Code>AccessDenied</Code></Error>');
 		}
 		objects.set(key, Buffer.concat(chunks));
 		res.writeHead(200).end();
@@ -223,8 +227,8 @@ async function main() {
 		await page.locator('.copa-tournament-direct a[href="copatrainer-aurora"]').click();
 		await page.getByRole('heading', { name: 'Aurora' }).waitFor();
 		const openHistory = async target => {
-			await target.getByRole('button', { name: 'Histórico', exact: true }).click();
-			await target.getByRole('heading', { name: 'Histórico de Hall da Fama' }).waitFor();
+			await target.getByRole('button', { name: 'Legado', exact: true }).click();
+			await target.getByRole('heading', { name: 'Legado', exact: true }).waitFor();
 		};
 		await openHistory(page);
 		await page.getByText('Nenhuma campanha registrada.').waitFor();
@@ -281,7 +285,7 @@ async function main() {
 		await crop.getByRole('button', { name: 'Confirmar recorte' }).click();
 		await editor.getByRole('button', { name: 'Salvar campanha' }).click();
 		const history = page.locator('.copa-campaign-history');
-		await history.getByText('Pokémon Legends: Z-A #1').waitFor();
+		await history.getByText('Pokémon Legends: Z-A', { exact: true }).waitFor();
 		let stored = (await (await post('campaign-history', { name: 'Aurora' })).json()).campaigns;
 		assert(stored[0].team[0].crop.zoom > 1);
 		assert(stored[0].team.every(Boolean));
@@ -315,7 +319,7 @@ async function main() {
 		await openHistory(viewer.page);
 		const publicHistory = viewer.page.locator('.copa-campaign-history');
 		await publicHistory.getByText('Tomada', { exact: true }).waitFor();
-		assert.equal(await publicHistory.locator('tr').first().locator('th').textContent(), 'Pokémon Red #1');
+		assert.equal(await publicHistory.locator('tr').first().locator('th').textContent(), 'Pokémon Red');
 		assert.equal(await publicHistory.getByRole('button', { name: 'Editar', exact: true }).count(), 0);
 		assert.equal(await publicHistory.getByRole('button', { name: 'Adicionar campanha' }).count(), 0);
 		assert.equal(await publicHistory.getByRole('button', { name: 'Editar campanhas' }).count(), 0);
@@ -365,11 +369,49 @@ async function main() {
 
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
 		const file = path.join(root, 'assets/copa-rinha/avatars/oguri-cap.png');
-		await page.getByRole('group', { name: 'Foto de torneio · 5:2' }).getByLabel('Escolher foto').setInputFiles(file);
-		await page.getByAltText('Prévia do recorte').waitFor();
-		await page.getByLabel('Zoom', { exact: true }).fill('160');
-		await page.getByRole('button', { name: 'Salvar foto' }).click();
-		await page.getByText('Foto salva.', { exact: true }).waitFor();
+		const profileEditor = page.locator('.copa-trainer-editor');
+		const photoDialog = page.getByRole('dialog', { name: 'Enquadrar foto de torneio' });
+		const choosePhoto = async () => {
+			await profileEditor.getByLabel('Escolher foto').setInputFiles(file);
+			await photoDialog.locator('.copa-history-crop-frame').press('+');
+			await photoDialog.getByRole('button', { name: 'Confirmar recorte' }).click();
+			await profileEditor.getByAltText('Prévia da foto de torneio').waitFor();
+		};
+		const saveProfile = async () => {
+			await profileEditor.getByRole('button', { name: 'Salvar perfil' }).click();
+			await profileEditor.waitFor({ state: 'hidden' });
+		};
+		const account = () => JSON.parse(objects.get(registryKey)).accounts.aurora;
+		const setBanner = async () => {
+			await profileEditor.getByLabel('Escolher fundo').setInputFiles(file);
+			await page.getByRole('dialog', { name: 'Enquadrar fundo do cabeçalho' })
+				.getByRole('button', { name: 'Confirmar recorte' }).click();
+			const preview = page.getByLabel('Prévia do cabeçalho');
+			assert.match(await preview.evaluate(el => el.style.backgroundImage), /linear-gradient.*data:image/);
+		};
+		await choosePhoto();
+		await setBanner();
+		await profileEditor.getByLabel('Biografia').fill('Rascunho para descartar');
+		assert.equal(account().photoVersion, undefined);
+		assert.equal(account().trainerCard, undefined);
+		await profileEditor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+		await profileEditor.waitFor({ state: 'hidden' });
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		assert.equal(await profileEditor.getByLabel('Biografia').inputValue(), '');
+		assert.equal(await profileEditor.getByAltText('Prévia da foto de torneio').count(), 0);
+		await choosePhoto();
+		await setBanner();
+		await profileEditor.getByLabel('Biografia').fill('Perfil salvo junto com as imagens');
+		rejectProfilePhoto = true;
+		await profileEditor.getByRole('button', { name: 'Salvar perfil' }).click();
+		await profileEditor.getByRole('alert').waitFor();
+		assert.equal(account().trainerCard, undefined);
+		assert.equal(account().photoVersion, undefined);
+		assert.equal(await profileEditor.getByLabel('Biografia').inputValue(), 'Perfil salvo junto com as imagens');
+		rejectProfilePhoto = false;
+		await saveProfile();
+		assert.equal(account().trainerCard.bio, 'Perfil salvo junto com as imagens');
+		assert.match(account().trainerCard.banner, /^data:image\/jpeg;base64,/);
 		const version = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
 		const uploaded = await get(`photos/aurora.jpg?v=${version}`);
 		assert.equal(uploaded.status, 200);
@@ -479,15 +521,21 @@ async function main() {
 		assert(objects.has(catalogKey));
 		await page.evaluate(() => { PS.join('copatrainer-aurora'); });
 		await page.getByRole('button', { name: 'Editar perfil' }).click();
-		page.once('dialog', dialog => dialog.accept());
-		await page.getByRole('button', { name: 'Remover foto' }).click();
-		await page.getByText('Foto removida.', { exact: true }).waitFor();
+		assert.equal(await profileEditor.getByLabel('Biografia').inputValue(), 'Perfil salvo junto com as imagens');
+		const storedPhoto = profileEditor.getByRole('region', { name: 'Foto de torneio' });
+		await storedPhoto.getByRole('button', { name: 'Editar enquadramento' }).click();
+		await photoDialog.getByRole('button', { name: 'Cancelar recorte' }).click();
+		await profileEditor.getByRole('button', { name: 'Remover foto' }).click();
+		await profileEditor.getByRole('button', { name: 'Restaurar azul-marinho' }).click();
+		assert.equal(account().photoVersion, version);
+		assert.match(account().trainerCard.banner, /^data:image\/jpeg;base64,/);
+		await saveProfile();
+		assert.equal(account().trainerCard.banner, '');
 		assert.equal((await get(`photos/aurora.jpg?v=${version}`)).status, 404);
 		assert(![...objects.keys()].some(key => key.endsWith(`${version}.jpg`)));
-		await page.locator('.copa-tournament-photo-editor input[type=file]').setInputFiles(file);
-		await page.getByAltText('Prévia do recorte').waitFor();
-		await page.getByRole('button', { name: 'Salvar foto' }).click();
-		await page.getByText('Foto salva.', { exact: true }).waitFor();
+		await page.getByRole('button', { name: 'Editar perfil' }).click();
+		await choosePhoto();
+		await saveProfile();
 		const photoVersion = JSON.parse(objects.get(registryKey)).accounts.aurora.photoVersion;
 		await page.goto(origin + '/copa-admin.html');
 		await page.getByLabel('Chave administrativa').fill(admin);

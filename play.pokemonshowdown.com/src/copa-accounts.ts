@@ -84,11 +84,6 @@ export const CopaAccounts = new class {
 		return result;
 	}
 	photoURL(id: string) { return `${copaAccountsEndpoint()}photos/${encodeURIComponent(id)}.jpg`; }
-	async savePhoto(photo: string | null) {
-		const session = this.read();
-		if (!session || !this.ownsProfile(session.name)) throw new Error('Entre com sua conta Copa Rinha.');
-		return (await this.request('photo', { photo }, session.token)).photoVersion as string | null;
-	}
 	async tournamentCatalog() {
 		const response = await fetch(copaAccountsEndpoint() + 'tournaments', {
 			credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000),
@@ -122,10 +117,13 @@ export const CopaAccounts = new class {
 		if (!session || !this.ownsProfile(name)) throw new Error('Entre com a conta dona deste histórico.');
 		return (await this.request('edit-campaign-history', { name, action, campaign }, session.token)).campaigns;
 	}
-	async saveTrainer(card: Pick<CopaTrainerCard, 'bio' | 'banner'>): Promise<CopaTrainerCard> {
+	async saveTrainer(card: Pick<CopaTrainerCard, 'bio' | 'banner'>, photo?: string | null):
+	Promise<{ card: CopaTrainerCard, photoVersion: string | null }> {
 		const session = this.read();
 		if (!session || !this.ownsProfile(session.name)) throw new Error('Entre com sua conta Copa Rinha.');
-		return (await this.request('edit-trainer', { card }, session.token)).card;
+		const result = await this.request('save-profile', { card, photo }, session.token);
+		if (photo !== undefined) window.CopaRinhaPresence?.refresh();
+		return result;
 	}
 	async saveNicknameColor(color: string | null) {
 		const session = this.read();

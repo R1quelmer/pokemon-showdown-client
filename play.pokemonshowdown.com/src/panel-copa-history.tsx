@@ -21,12 +21,15 @@ function copaHistorySprite(pokemon: CopaCampaignPokemon, spriteURL: SpriteURL) {
 	/>;
 }
 
-class CopaCampaignCropDialog extends preact.Component<{
-	pokemon: CopaCampaignPokemon,
-	spriteURL: SpriteURL,
+export class CopaCropDialog extends preact.Component<{
+	title: string,
+	initialCrop: CopaCampaignCrop,
+	aspectRatio?: number,
+	limit?: (crop: CopaCampaignCrop) => CopaCampaignCrop,
+	image: (crop: CopaCampaignCrop) => preact.ComponentChild,
 	close: (crop?: CopaCampaignCrop) => void,
 }> {
-	override state = { crop: { ...this.props.pokemon.crop } };
+	override state = { crop: { ...this.props.initialCrop } };
 	private pointers = new Map<number, { x: number, y: number }>();
 	private frame?: HTMLElement;
 	override componentDidMount() {
@@ -38,10 +41,11 @@ class CopaCampaignCropDialog extends preact.Component<{
 		(this.base as HTMLDialogElement).close();
 	}
 	private setCrop(x: number, y: number, zoom: number) {
-		this.setState({ crop: {
+		const crop = {
 			x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)),
 			zoom: Math.max(1, Math.min(4, zoom)),
-		} });
+		};
+		this.setState({ crop: this.props.limit?.(crop) || crop });
 	}
 	private zoomAt(x: number, y: number, multiplier: number, dx = 0, dy = 0) {
 		const bounds = this.frame!.getBoundingClientRect();
@@ -104,17 +108,18 @@ class CopaCampaignCropDialog extends preact.Component<{
 		event.stopPropagation();
 	};
 	override render() {
-		return <dialog class="copa-history-dialog" aria-label="Enquadrar sprite">
-			<h2>Enquadrar sprite</h2>
+		return <dialog class="copa-history-dialog" aria-label={this.props.title}>
+			<h2>{this.props.title}</h2>
 			<p id="copa-history-crop-help">Arraste para mover. Use a pinça ou a roda do mouse para aproximar.</p>
 			<div class="copa-history-crop-stage">
 				<div
 					class="copa-history-frame copa-history-crop-frame" tabIndex={0} aria-describedby="copa-history-crop-help"
+					style={{ aspectRatio: this.props.aspectRatio }}
 					ref={element => { this.frame = element as HTMLElement | undefined; }}
 					onPointerDown={this.start} onPointerMove={this.move} onPointerUp={this.end}
 					onPointerCancel={this.end} onLostPointerCapture={this.end} onWheel={this.wheel} onKeyDown={this.key}
 				>
-					{copaHistorySprite({ ...this.props.pokemon, crop: this.state.crop }, this.props.spriteURL)}
+					{this.props.image(this.state.crop)}
 					<span class="copa-history-grid" aria-hidden="true" />
 				</div>
 			</div>
@@ -260,8 +265,9 @@ export class CopaCampaignHistory extends preact.Component<{
 					</div>
 				</fieldset>
 			</form>
-			{pokemon && cropSlot !== null && <CopaCampaignCropDialog
-				pokemon={pokemon} spriteURL={this.props.spriteURL}
+			{pokemon && cropSlot !== null && <CopaCropDialog
+				title="Enquadrar sprite" initialCrop={pokemon.crop}
+				image={crop => copaHistorySprite({ ...pokemon, crop }, this.props.spriteURL)}
 				close={crop => {
 					if (crop) this.changeSlot(cropSlot, { ...pokemon, crop });
 					this.setState({ cropSlot: null });

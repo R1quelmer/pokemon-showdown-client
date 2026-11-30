@@ -733,3 +733,12 @@ html.copa-rinha .copa-color-wheel span {
   box-shadow:0 0 2px 1px #101d30;border-radius:50%;pointer-events:none;
 }
 html.copa-rinha .copa-color-preview {background:#101d30;border-radius:2px;padding:2px 4px}
+
+html.copa-rinha .copa-profile-image {margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid #2b4057}
+html.copa-rinha .copa-profile-image h3 {margin:0 0 6px}
+html.copa-rinha .copa-profile-image p {margin:6px 0}
+html.copa-rinha .copa-profile-image .copa-trainer-actions {align-items:center;margin-top:6px}
+html.copa-rinha .copa-profile-image-file {display:grid;gap:4px;min-width:0;max-width:100%}
+html.copa-rinha .copa-profile-photo-preview {
+  display:block;width:min(100%, 220px);aspect-ratio:5/2;object-fit:cover;border-radius:5px;
+}

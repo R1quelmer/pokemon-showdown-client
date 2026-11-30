@@ -18,7 +18,7 @@ import {
 } from "./copa-accounts";
 import { copaNicknameHex, parseCopaPartner } from "./copa-online";
 
-import { CopaTournamentPhotoEditor } from "./panel-copa-tournaments";
+import { CopaProfileImage, copaBannerStyle } from "./panel-copa-profile-image";
 
 import { CopaCampaignHistory } from "./panel-copa-history";
 
@@ -706,9 +706,9 @@ class CopaTrainerPanel extends PSRoomPanel {
 	private trainer?: CopaTrainer | null;
 	private tab = 0;
 	private badge?: CopaRegion;
-	private draft?: Pick<CopaTrainerCard, 'bio' | 'banner'>;
+	private draft?: Pick<CopaTrainerCard, 'bio' | 'banner'> & { photo?: string | null };
 	private saving = false;
-	private preparingBanner = false;
+	private preparingImages = new window.Set<'photo' | 'banner'>();
 	private error = '';
 	private replayError = '';
 	private replayLoading = false;
@@ -791,12 +791,15 @@ class CopaTrainerPanel extends PSRoomPanel {
 
 	private save = async (event: Event) => {
 		event.preventDefault();
-		if (!this.draft || !this.trainer || !window.CopaAccounts || this.saving || this.preparingBanner) return;
+		if (!this.draft || !this.trainer || !window.CopaAccounts || this.saving || this.preparingImages.size) return;
 		this.error = '';
 		this.saving = true;
 		this.forceUpdate();
 		try {
-			this.trainer.card = await window.CopaAccounts.saveTrainer(this.draft);
+			const { photo, ...card } = this.draft;
+			const saved = await window.CopaAccounts.saveTrainer(card, photo);
+			this.trainer.card = saved.card;
+			this.trainer.photoVersion = saved.photoVersion || undefined;
 			if (PS.room === this.props.room) this.returnToProfile();
 		} catch (error) {
 			this.error = (error as Error).message;
@@ -806,62 +809,33 @@ class CopaTrainerPanel extends PSRoomPanel {
 		}
 	};
 
-	private loadBanner = async (event: Event) => {
-		const file = (event.currentTarget as HTMLInputElement).files?.[0];
-		const draft = this.draft;
-		if (!file || !draft) return;
-		this.error = '';
-		if (!/^image\/(?:jpeg|png|webp)$/.test(file.type) || file.size > 4 * 1024 * 1024) {
-			this.error = 'Escolha uma imagem JPEG, PNG ou WebP de até 4 MB.';
-			this.forceUpdate();
-			return;
-		}
-		this.preparingBanner = true;
-		this.forceUpdate();
-		try {
-			const bitmap = await window.createImageBitmap(file);
-			try {
-				const canvas = document.createElement('canvas');
-				canvas.width = 480;
-				canvas.height = 180;
-				const ctx = canvas.getContext('2d')!;
-				const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
-				const w = bitmap.width * scale, h = bitmap.height * scale;
-				ctx.fillStyle = '#101d32';
-				ctx.fillRect(0, 0, canvas.width, canvas.height);
-				ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-				let banner = '';
-				for (const quality of [0.75, 0.5, 0.3, 0.15, 0.06]) {
-					banner = canvas.toDataURL('image/jpeg', quality);
-					if (banner.length <= 6800) break;
-				}
-				if (banner.length > 6800) throw new Error('Image too large');
-				draft.banner = banner;
-			} finally { bitmap.close(); }
-		} catch {
-			this.error = 'Não foi possível preparar essa imagem. Experimente outra.';
-		} finally {
-			this.preparingBanner = false;
-			this.forceUpdate();
-		}
-	};
-
 	/* eslint-enable no-restricted-syntax */
 
-	private renderEditor(draft: Pick<CopaTrainerCard, 'bio' | 'banner'>) {
+	private setImageBusy(kind: 'photo' | 'banner', busy: boolean) {
+		if (busy) this.preparingImages.add(kind);
+		else this.preparingImages.delete(kind);
+		this.forceUpdate();
+	}
+
+	private renderEditor(draft: NonNullable<CopaTrainerPanel['draft']>) {
+		const revision = this.trainer?.photoVersion;
+		const photo = draft.photo === undefined && revision ?
+			`${window.CopaAccounts!.photoURL(this.userid())}?v=${encodeURIComponent(revision)}` : draft.photo || '';
 		return <form class="copa-trainer-editor" onSubmit={ev => { void this.save(ev); }}>
 			<h2>Editar perfil</h2>
-			<CopaTournamentPhotoEditor id={this.userid()} revision={this.trainer?.photoVersion} />
-			<fieldset disabled={this.saving || this.preparingBanner}>
-				<label><span>Fundo do cabeçalho</span>
-					<input type="file" accept="image/jpeg,image/png,image/webp" onChange={ev => { void this.loadBanner(ev); }} />
-				</label>
-				{draft.banner && <button
-					type="button" class="button" onClick={() => {
-						draft.banner = '';
+			<fieldset disabled={this.saving}>
+				<CopaProfileImage
+					kind="photo" src={photo} change={src => {
+						draft.photo = src;
 						this.forceUpdate();
-					}}
-				>Restaurar azul-marinho</button>}
+					}} busy={busy => this.setImageBusy('photo', busy)}
+				/>
+				<CopaProfileImage
+					kind="banner" src={draft.banner} change={src => {
+						draft.banner = src || '';
+						this.forceUpdate();
+					}} busy={busy => this.setImageBusy('banner', busy)}
+				/>
 				<label>Biografia<textarea
 					class="textbox" rows={3} maxLength={360} value={draft.bio} onInput={ev => {
 						draft.bio = (ev.currentTarget as HTMLTextAreaElement).value;
@@ -880,8 +854,13 @@ class CopaTrainerPanel extends PSRoomPanel {
 						})}
 					>Alterar Pokémon parceiro</button>
 				</div>
-				<button class="button" type="submit">Salvar perfil</button> {}
-				<button class="button" type="button" onClick={this.returnToProfile}>Cancelar</button>
+				<button class="button" type="submit" disabled={!!this.preparingImages.size}>Salvar perfil</button> {}
+				<button
+					class="button" type="button" onClick={event => {
+						event.stopPropagation();
+						this.returnToProfile();
+					}}
+				>Cancelar</button>
 			</fieldset>
 			{this.error && <p role="alert">{this.error}</p>}
 		</form>;
@@ -915,8 +894,8 @@ class CopaTrainerPanel extends PSRoomPanel {
 				{Config.copaRinhaLocalNames && (trainer && (!this.editing || ownsProfile) ? <>
 					<header
 						class="copa-trainer-header"
-						style={banner && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(banner) ?
-							{ backgroundImage: `linear-gradient(90deg, #091323ed, #101c31a8), url("${banner}")` } : undefined}
+						aria-label={this.editing ? 'Prévia do cabeçalho' : undefined}
+						style={copaBannerStyle(banner)}
 					>
 						<div class="copa-trainer-details">
 							<h1 data-copa-name={gold ? undefined : userid}>{trainer.name}</h1>
