@@ -2,6 +2,7 @@
 import preact from "../js/lib/preact";
 import { Dex } from "./battle-dex";
 import type { CopaCampaign, CopaCampaignCrop, CopaCampaignPokemon } from "./copa-accounts";
+import { exportCopaLegacy } from "./copa-legacy-export";
 import { COPA_HISTORY_GAMES } from "./copa-history-games";
 
 type CampaignDraft = Omit<CopaCampaign, 'number'>;
@@ -136,6 +137,7 @@ export class CopaCropDialog extends preact.Component<{
 
 export class CopaCampaignHistory extends preact.Component<{
 	name: string,
+	color: string,
 	editable: boolean,
 	speciesOptions: () => string[],
 	spriteURL: SpriteURL,
@@ -143,6 +145,8 @@ export class CopaCampaignHistory extends preact.Component<{
 	override state = {
 		campaigns: null as CopaCampaign[] | null,
 		editing: false,
+		exporting: false,
+		exportError: '',
 		draft: null as CampaignDraft | null,
 		queries: [] as string[],
 		cropSlot: null as number | null,
@@ -275,6 +279,37 @@ export class CopaCampaignHistory extends preact.Component<{
 			/>}
 		</>;
 	}
+	private async download(ordered: CopaCampaign[], gameCounts: Map<string, number>) {
+		if (this.state.exporting) return;
+		this.setState({ exporting: true, exportError: '' });
+		try {
+			const rows = ordered.map(campaign => ({
+				game: copaHistoryGameNames.get(campaign.game) || campaign.game,
+				number: (gameCounts.get(campaign.game) || 0) > 1 ? campaign.number : undefined,
+				team: campaign.team.map(pokemon => {
+					if (!pokemon) return null;
+					const species = Dex.species.get(pokemon.species);
+					return { ...pokemon, name: pokemon.nickname || species.name, species: species.name,
+						url: this.props.spriteURL(species, pokemon.shiny) };
+				}),
+			}));
+			const png = await exportCopaLegacy(this.props.name, this.props.color, rows);
+			if (!this.alive) return;
+			const url = URL.createObjectURL(png);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = `legado-${this.props.name}.png`;
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+		} catch (error) {
+			if (this.alive) this.setState({ exportError: (error as Error).message });
+		} finally {
+			if (this.alive) this.setState({ exporting: false });
+		}
+	}
+
 	private renderCampaign(campaign: CopaCampaign, showNumber: boolean) {
 		const { busy, draft, editing } = this.state;
 		return <tr key={campaign.id}>
@@ -307,7 +342,7 @@ export class CopaCampaignHistory extends preact.Component<{
 		</tr>;
 	}
 	override render() {
-		const { campaigns, draft, busy, error, editing } = this.state;
+		const { campaigns, draft, busy, error, editing, exporting, exportError } = this.state;
 		const gameCounts = new Map<string, number>();
 		for (const campaign of campaigns || []) {
 			gameCounts.set(campaign.game, (gameCounts.get(campaign.game) || 0) + 1);
@@ -347,6 +382,12 @@ export class CopaCampaignHistory extends preact.Component<{
 					<tbody>{ordered.map(campaign => this.renderCampaign(campaign, (gameCounts.get(campaign.game) || 0) > 1))}</tbody>
 				</table>
 			</div> : campaigns && !draft && <p>Nenhuma campanha registrada.</p>}
+			{!!ordered?.length && <footer class="copa-history-actions">
+				<button type="button" class="button" disabled={exporting} onClick={() => { void this.download(ordered, gameCounts); }}>
+					{exporting ? 'Gerando imagem…' : 'Baixar imagem do legado'}
+				</button>
+				{exportError && <p role="alert">{exportError}</p>}
+			</footer>}
 		</div>;
 	}
 }

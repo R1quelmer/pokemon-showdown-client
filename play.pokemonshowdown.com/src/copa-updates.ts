@@ -1,5 +1,6 @@
 // Add player-facing changes at the top. For entries on the same date, newest goes first.
 export const COPA_UPDATES = [
+	{ date: '2026-11-30', text: 'Baixe uma imagem PNG com todas as campanhas do Legado pelo perfil.' },
 	{ date: '2026-11-30', text: 'O recorte do Blaziken shiny foi corrigido para exibir o sprite inteiro.' },
 	{ date: '2026-11-30', text: 'Arraste seu Pokémon parceiro na prévia para ajustar sua posição.' },
 	{ date: '2026-11-30', text: 'Avatares publicados pela administração aparecem no perfil e no comando /avatar.' },

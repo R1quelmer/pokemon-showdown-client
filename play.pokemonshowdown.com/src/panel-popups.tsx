@@ -1228,6 +1228,7 @@ class CopaTrainerPanel extends PSRoomPanel {
 							</section>}
 							{this.tab === 1 && (this.trainer ? <CopaCampaignHistory
 								name={this.trainer.name} editable={!!ownsProfile}
+								color={copaNicknameHex(this.trainer.nicknameColor) || BattleLog.usernameColor(toID(userid))}
 								speciesOptions={copaProfileSpeciesOptions} spriteURL={copaPartnerSpriteURL}
 							/> : <p>Legado indisponível.</p>)}
 							{this.tab === 2 && <>

@@ -38,6 +38,13 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			page.on('pageerror', error => errors.push(error.message));
 			const initial = {region:'Unova', dreamTeam:team, banner:'', bio:'Treinadora de Unova. Minha dupla é Oguri Cap e Sylveon.'};
 			let card = structuredClone(initial), socket, nicknameColor;
+			const exportTeam = team.map((pokemon, index) => ({
+				...pokemon, nickname: ['Aurora do Vento', '', 'Chama Incandescente', 'Faísca do Horizonte', '', 'Guardião das Nuvens'][index],
+				crop: index === 3 ? {x:0.10,y:-0.14,zoom:1.55} : {x:0,y:0,zoom:1},
+			}));
+			const campaign = (game, number) => ({id:game+number, game, number, team:exportTeam});
+			let campaigns = [campaign('blue',2), campaign('red',1), campaign('blue',1)];
+
 			const initialBadges = ['Johto','Unova','Galar'];
 			let badgesForAlice = initialBadges;
 			const completeBadges = ['Kanto','Johto','Hoenn','Sinnoh','Unova','Kalos','Alola','Galar','Hisui','Paldea'];
@@ -67,11 +74,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				const url = new URL(route.request().url());
 				if (url.href.startsWith(endpoint + '/copa-rinha/accounts/')) {
 					const action = url.pathname.split('/').pop();
-					if (action === 'campaign-history') return route.fulfill({json:{campaigns:[
-						{id:'red', game:'red', number:1, team:Array(6).fill(null)},
-						{id:'blue-1', game:'blue', number:1, team:Array(6).fill(null)},
-						{id:'blue-2', game:'blue', number:2, team:Array(6).fill(null)},
-					]}});
+					if (action === 'campaign-history') return route.fulfill({json:{campaigns}});
 					if (action === 'save-profile') {
 						assert.equal(route.request().headers().authorization, 'Bearer ' + 'a'.repeat(43));
 						const { card: changes, nicknameColor: color } = route.request().postDataJSON();
@@ -101,7 +104,7 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 				}
 				if (url.pathname.endsWith('/config/config.js')) return route.fulfill({contentType:'text/javascript',body:
 					"var Config={customcolors:{},whitelist:[],routes:{client:'play.pokemonshowdown.com'},defaultserver:{id:'showdown',host:'sim3.psim.us',port:443}};"});
-				if (await serveNativeSprite(route, false)) return;
+				if (await serveNativeSprite(route)) return;
 				return url.origin === origin ? route.continue() : route.abort();
 			});
 			await page.goto(origin);
@@ -213,6 +216,39 @@ const team = [pokemon('sylveon'), pokemon('greninjamega'), pokemon('charizardmeg
 			await legacyHeading.getByRole('button',{name:'Editar campanhas'}).waitFor();
 			assert.deepEqual(await legacy.locator('.copa-history-game').allTextContents(),
 				['Pokémon Red','Pokémon Blue #1','Pokémon Blue #2']);
+			const downloadLegacy = legacy.getByRole('button', {name:'Baixar imagem do legado'});
+			const exportPng = async height => {
+				const [download] = await Promise.all([page.waitForEvent('download'), downloadLegacy.click()]);
+				assert.equal(download.suggestedFilename(), 'legado-Alice.png');
+				const png = await fs.readFile(await download.path());
+				assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+				assert.equal(png.readUInt32BE(16), 1600);
+				assert.equal(png.readUInt32BE(20), height);
+				const compressed = png.subarray(41, 41 + png.readUInt32BE(33));
+				assert.equal(require("node:zlib").inflateSync(compressed).length, (1600 * 4 + 1) * height);
+				return png;
+			};
+			const demo = await exportPng(792);
+			if (process.env.COPA_LEGACY_EXPORT_DEMO && width === 1440) {
+				await fs.writeFile(process.env.COPA_LEGACY_EXPORT_DEMO, demo);
+			}
+			if (process.env.COPA_LEGACY_EXPORT_DEMO && width === 390) {
+				assert.deepEqual(demo, await fs.readFile(process.env.COPA_LEGACY_EXPORT_DEMO));
+			}
+			const savedTeam = campaigns[0].team;
+			campaigns[0].team = [{...savedTeam[0], species:'bulbasaur'}, ...savedTeam.slice(1)];
+			await trainer.getByRole('button',{name:'Insígnias',exact:true}).click();
+			await trainer.getByRole('button',{name:'Legado',exact:true}).click();
+			await downloadLegacy.click();
+			await legacy.getByRole('alert').getByText('Não foi possível carregar o sprite de Bulbasaur.', {exact:false}).waitFor();
+			campaigns[0].team = savedTeam;
+			if (width === 390) {
+				campaigns = Array.from({length:100}, (_, index) => campaign('red', index + 1));
+				await trainer.getByRole('button',{name:'Insígnias',exact:true}).click();
+				await trainer.getByRole('button',{name:'Legado',exact:true}).click();
+				await legacy.getByText('#100', {exact:true}).waitFor();
+				await exportPng(19222);
+			}
 			await capture('legado');
 			await trainer.getByRole('button',{name:'Visão geral'}).click();
 			await trainer.getByText('67%',{exact:true}).waitFor();
